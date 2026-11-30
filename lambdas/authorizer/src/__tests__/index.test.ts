@@ -33,6 +33,7 @@ const mockedDeps: jest.Mocked<Deps> = {
     error: jest.fn(),
   } as unknown as pino.Logger,
   env: {
+    ENVIRONMENT: "dev",
     CLOUDWATCH_NAMESPACE: "cloudwatch-namespace",
     CLIENT_CERTIFICATE_EXPIRATION_ALERT_DAYS: 30,
     APIM_SUPPLIER_ID_HEADER: "NHSD-Supplier-ID",
@@ -114,6 +115,9 @@ describe("Authorizer Lambda Function", () => {
         days: 30,
       });
       expect(metricsMock.setNamespace).toHaveBeenCalledWith("authorizer");
+      expect(metricsMock.setDimensions).toHaveBeenCalledWith({
+        Environment: "dev",
+      });
       expect(metricsMock.putMetric).toHaveBeenCalledWith(
         "apim-client-certificate-near-expiry",
         1,
