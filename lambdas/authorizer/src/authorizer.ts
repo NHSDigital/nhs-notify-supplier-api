@@ -132,10 +132,10 @@ async function checkCertificateExpiry(
         description: LogRefs.APIM_CERTIFICATE_EXPIRY.description,
         days: expiry,
       });
-      metrics.setNamespace(
-        process.env.AWS_LAMBDA_FUNCTION_NAME || "authorizer",
-      );
-      metrics.putMetric("apim-client-certificate-near-expiry", expiry, "Count");
+      metrics
+        .setNamespace(process.env.AWS_LAMBDA_FUNCTION_NAME || "authorizer")
+        .setDimensions({ Environment: deps.env.ENVIRONMENT })
+        .putMetric("apim-client-certificate-near-expiry", 1, "Count");
     })();
   }
 }

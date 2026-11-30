@@ -10,8 +10,9 @@ import createAuthorizerHandler from "../authorizer";
 
 jest.mock("aws-embedded-metrics", () => {
   const metricsMock = {
-    setNamespace: jest.fn(),
-    putMetric: jest.fn(),
+    setNamespace: jest.fn().mockReturnThis(),
+    setDimensions: jest.fn().mockReturnThis(),
+    putMetric: jest.fn().mockReturnThis(),
   };
 
   return {
@@ -115,7 +116,7 @@ describe("Authorizer Lambda Function", () => {
       expect(metricsMock.setNamespace).toHaveBeenCalledWith("authorizer");
       expect(metricsMock.putMetric).toHaveBeenCalledWith(
         "apim-client-certificate-near-expiry",
-        30,
+        1,
         "Count",
       );
     });
