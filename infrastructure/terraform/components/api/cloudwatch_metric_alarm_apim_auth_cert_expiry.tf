@@ -3,7 +3,7 @@ resource "aws_cloudwatch_metric_alarm" "alm-apim-client-certificate-near-expiry"
   alarm_description = "RELIABILITY: An APIM client certificate is due to expire soon"
 
   metric_name = "apim-client-certificate-near-expiry"
-  namespace   = "comms-apim-authorizer"
+  namespace   = module.authorizer_lambda
 
   dimensions = {
     Environment = var.environment

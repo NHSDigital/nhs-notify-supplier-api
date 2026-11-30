@@ -41,6 +41,7 @@ module "authorizer_lambda" {
     APIM_SUPPLIER_ID_HEADER                  = "NHSD-Supplier-ID",
     SUPPLIERS_TABLE_NAME                     = aws_dynamodb_table.suppliers.name
     LOG_REFERENCE                            = "AUTH"
+    ENVIRONMENT                              = var.environment
   }
 }
 
