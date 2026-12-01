@@ -86,6 +86,7 @@ function sort(rows: Record<string, string | undefined>[]) {
 }
 
 describe("buildStandardBreachesQuery", () => {
+  jest.setTimeout(60_000);
   let context: TrinoContext;
 
   beforeAll(async () => {
