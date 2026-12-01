@@ -3,7 +3,7 @@ import {
   AllocatedLetterSchema,
 } from "nhs-notify-supplier-api-upsert-letter/src/handler/schemas";
 import { randomUUID } from "node:crypto";
-import { expect } from "playwright/test";
+import { expect } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 import { VISIBILITY_TIMEOUT_SECONDS } from "tests/constants/api-constants";
 import { pollSupplierAllocatorLogForResolvedSpec } from "./aws-cloudwatch-helper";
