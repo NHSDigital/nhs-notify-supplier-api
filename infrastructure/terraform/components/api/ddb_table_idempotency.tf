@@ -15,10 +15,5 @@ resource "aws_dynamodb_table" "idempotency" {
     enabled = true
   }
 
-  tags = merge(
-    local.default_tags,
-    {
-      NHSE-Enable-Dynamo-Backup-Acct = "True"
-    }
-  )
+  tags = local.default_tags
 }
