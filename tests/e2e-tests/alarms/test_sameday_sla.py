@@ -11,6 +11,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from lib.constants import resolve_aws_account_id
+pytestmark = pytest.mark.devtest
 
 AWS_REGION = os.getenv("AWS_REGION", "eu-west-2")
 AWS_ACCOUNT_ID = resolve_aws_account_id()
@@ -169,19 +170,18 @@ def metrics_for_test(counts, batch):
 @pytest.fixture(scope="module")
 def sameday_test_batch():
     actual_account = sts.get_caller_identity()["Account"]
-    assert (actual_account, AWS_ACCOUNT_ID, ENV, AWS_REGION) == (
-        "820178564574",
-        "820178564574",
-        "main",
-        "eu-west-2",
-    ), "This test is approved only for supplier-dev main in eu-west-2"
+    assert actual_account == AWS_ACCOUNT_ID, (
+        f"Active AWS account {actual_account} does not match expected {AWS_ACCOUNT_ID}"
+    )
 
     today_london = datetime.now(LONDON_TZ)
+    # Last day of the previous month (e.g. 30 Nov) -> 00:00 on the 1st of the current month
     allocation_day = today_london.replace(day=1) - timedelta(days=1)
     allocation = allocation_day.replace(hour=10, minute=0, second=0, microsecond=0)
     after_cutoff = allocation.replace(hour=16, minute=30)
     boundary = (allocation + timedelta(days=1)).replace(hour=0)
     before_boundary = boundary - timedelta(minutes=1)
+    # 07:00 on the 1st of the new month: crosses midnight from prior month, still before 08:00 SLA deadline
     cross_month = boundary.replace(hour=7)
     run_id = uuid.uuid4().hex
     client_id = f"qa-sameday-client-{run_id[:8]}"

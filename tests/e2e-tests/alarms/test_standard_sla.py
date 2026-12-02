@@ -17,6 +17,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from lib.constants import resolve_aws_account_id
+pytestmark = pytest.mark.devtest
 
 AWS_REGION = os.getenv("AWS_REGION", "eu-west-2")
 AWS_ACCOUNT_ID = resolve_aws_account_id()
@@ -175,16 +176,13 @@ def run_sla_step_function(evaluation_date, expected_client_id=None):
         f"between {start_ms} and {end_ms}"
     )
 
-
 @pytest.fixture(scope="module")
 def sla_test_batch():
     actual_account = sts.get_caller_identity()["Account"]
-    assert (actual_account, AWS_ACCOUNT_ID, ENV, AWS_REGION) == (
-        "820178564574",
-        "820178564574",
-        "main",
-        "eu-west-2",
-    ), "This test is approved only for supplier-dev main in eu-west-2"
+    assert actual_account == AWS_ACCOUNT_ID, (
+        f"Active AWS account {actual_account} does not match expected {AWS_ACCOUNT_ID}"
+    )
+
 
     with urlopen(HOLIDAY_URL, timeout=15) as response:
         calendar = json.load(response)
