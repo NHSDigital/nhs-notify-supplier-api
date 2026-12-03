@@ -14,7 +14,7 @@ permissions:
   packages: read
 
 jobs:
-  deploy main:
+  deploy_main:
     uses: ./.github/workflows/deploy-supplier-api.yaml
     secrets: inherit
     with:
@@ -26,7 +26,7 @@ jobs:
       apim_environment: int
       target_environment: main
 
-  deploy nft:
+  deploy_nft:
     uses: ./.github/workflows/deploy-supplier-api.yaml
     secrets: inherit
     with:
