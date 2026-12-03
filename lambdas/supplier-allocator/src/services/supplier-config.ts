@@ -9,7 +9,7 @@ import {
 
 import { Deps } from "../config/deps";
 import LogRefs from "../config/log-references";
-import { PreparedEvents } from "../handler/types";
+import { MinimumLetterEvent } from "../../../common/types";
 import SupplierConfigValidationError from "../errors/supplier-config-validation-error";
 import RejectedError from "../errors/rejected-error";
 
@@ -19,6 +19,19 @@ export async function getVariantDetails(
 ): Promise<LetterVariant> {
   const variantDetails: LetterVariant =
     await deps.supplierConfigRepo.getLetterVariant(variantId);
+
+  if (variantDetails && variantDetails.status !== "PROD") {
+    deps.logger.error({
+      logRef: LogRefs.INACTIVE_LETTER_VARIANT.code,
+      description: LogRefs.INACTIVE_LETTER_VARIANT.description,
+      variantId,
+      status: variantDetails.status,
+    });
+    throw new SupplierConfigValidationError(
+      `Letter variant with id ${variantId} is not active`,
+    );
+  }
+
   return variantDetails;
 }
 
@@ -293,7 +306,7 @@ function getViolatedConstraints(
 }
 
 export async function filterPacksForLetter(
-  letterEvent: PreparedEvents,
+  letterEvent: MinimumLetterEvent,
   packSpecificationIds: string[],
   deps: Deps,
 ): Promise<string[]> {
