@@ -99,13 +99,13 @@ New developers of the NHS Notify Supplier API should understand the below.
 - In the project's root directory create an `.env` file based on the `.env.template` file and fill variables as needed.
 - Create the file `~/.npmrc` with the contents:
 
-   ```dsconfig
-    # Authenticate to GitHub Packages for github.com
-    //npm.pkg.github.com/:_authToken=<Insert your Github PAT (Personal Access Token)>
+  ```dsconfig
+   # Authenticate to GitHub Packages for github.com
+   //npm.pkg.github.com/:_authToken=<Insert your Github PAT (Personal Access Token)>
 
-    # Package is scoped under @org, set registry for that scope
-    @nhsdigital:registry=https://npm.pkg.github.com
-   ```
+   # Package is scoped under @org, set registry for that scope
+   @nhsdigital:registry=https://npm.pkg.github.com
+  ```
 
 - Install `node` and `pnpm` (to run `pnpm install` and build the project)
 - Follow [PLAT-KOP-027 - Local Setup for Mise Prek](https://nhsd-confluence.digital.nhs.uk/spaces/RIS/pages/1559872281/PLAT-KOP-027+-+Local+Setup+for+Mise+Prek), then run `make config` from the repository root. Run `make githooks-run` to run the repository hooks manually.
@@ -113,7 +113,7 @@ New developers of the NHS Notify Supplier API should understand the below.
 - If AWS CLI calls are blocked by a firewall (e.g. Zscaler), you need to add the custom certificates in the location `/scripts/devcontainer/custom-ca-certs`
 - Install `docker` or `Rancher` for containerisation
   - You should open in a devcontainer or a Github workspaces. (In VSCode -> Open Command Palet -> "Dev containers: rebuild without cache and reopen in container")
-  - By default it will run `make config` when the container is first setup
+  - By default it will run `make config` when the container is first setup (if software is not installed like `pnpm`, `python`, `poetry`, run `make config` manually)
 
 ##### SDKs
 

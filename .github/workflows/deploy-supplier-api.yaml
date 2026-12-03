@@ -17,7 +17,8 @@ on:
         required: false
         default: false
       backend_account_group:
-        description: "Target backend account group (dev, nonprod, prod). Required when
+        description:
+          "Target backend account group (dev, nonprod, prod). Required when
           deploy_backend is true."
         type: string
         required: false
@@ -28,7 +29,8 @@ on:
         required: false
         default: false
       apim_environment:
-        description: "Target APIM environment (internal-dev, int, prod). Required when
+        description:
+          "Target APIM environment (internal-dev, int, prod). Required when
           deploy_proxy is true."
         type: string
         required: false
@@ -237,13 +239,13 @@ jobs:
             --targetEnvironment "${{ needs.validate.outputs.target_environment }}" \
             --targetAccountGroup "${{ needs.validate.outputs.target_account_group }}" \
             --targetComponent "api" \
-            --terraformAction "apply" 
+            --terraformAction "apply"
   deploy-proxy:
     name: Deploy proxy
     if: ${{ inputs.deploy_proxy && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [ validate, deploy-backend ]
+    needs: [validate, deploy-backend]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
