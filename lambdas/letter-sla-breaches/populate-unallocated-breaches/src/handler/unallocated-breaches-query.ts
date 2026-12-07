@@ -17,11 +17,11 @@ unpack_sub AS (
         json_extract_scalar(message, '$.data.clientId')        AS clientid,
         json_extract_scalar(message, '$.data.campaignId')      AS campaignid
     FROM ${subTableName}
-    WHERE from_iso8601_timestamp(timestamp) >= date_add(
+    WHERE from_iso8601_timestamp(timestamp) BETWEEN date_add(
         'day',
         -CAST(? AS integer),
         (SELECT iso8601 FROM now)
-    )
+    ) AND  (SELECT iso8601 FROM now)
 ),
 unpack_pub AS (
     SELECT
