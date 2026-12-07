@@ -63,7 +63,7 @@
     "typescript": "catalog:tools",
     "typescript-eslint": "catalog:lint",
     "yaml": "catalog:tools",
-    "zod": "^4.6.7"
+    "zod": "catalog:app"
   },
   "name": "nhs-notify-supplier-api",
   "scripts": {
