@@ -48,11 +48,5 @@ resource "aws_dynamodb_table" "supplier-configuration" {
     enabled = true
   }
 
-  tags = merge(
-    local.default_tags,
-    {
-      NHSE-Enable-Dynamo-Backup-Acct = "True"
-    }
-  )
-
+  tags = local.default_tags
 }

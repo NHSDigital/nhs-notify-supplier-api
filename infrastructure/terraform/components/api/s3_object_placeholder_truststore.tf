@@ -13,7 +13,6 @@ resource "aws_s3_object" "placeholder_truststore" {
   }
 
   depends_on = [
-    module.domain_truststore,
     module.supplier_ssl
   ]
 }
