@@ -32,7 +32,7 @@ describe("populateUnallocatedBreaches", () => {
       deps,
       expect.objectContaining({
         queryString: expect.stringContaining("FROM subscription_events"),
-        executionParameters: ["2026-10-07T23:00:00.000Z", "14"],
+        executionParameters: ["2026-10-07T00:00:00.000Z", "14"],
       }),
     );
     expect(runAthenaQuery).toHaveBeenCalledWith(
@@ -100,10 +100,11 @@ describe("populateUnallocatedBreaches", () => {
   });
 
   it.each([
-    ["2026-10-08 15:30:00.000", "2026-10-08T14:30:00.000Z"],
-    ["2026-10-08T15:30:00Z", "2026-10-08T14:30:00.000Z"],
+    ["2026-10-08 15:30:00.000", "2026-10-07T15:30:00.000Z"],
+    ["2026-10-08T15:30:00Z", "2026-10-07T15:30:00.000Z"],
+    ["2027-01-01T00:00:00Z", "2026-12-31T00:00:00.000Z"],
   ])(
-    "applies a one-hour grace period to event date %s",
+    "applies a 24-hour grace period to event date %s",
     async (eventDate, expected) => {
       const deps = makeDeps();
       jest.mocked(runAthenaQuery).mockResolvedValueOnce([]);

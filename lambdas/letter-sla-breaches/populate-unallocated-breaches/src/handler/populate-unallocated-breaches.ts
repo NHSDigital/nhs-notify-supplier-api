@@ -5,6 +5,8 @@ import LogRefs from "../log-references";
 import type { Deps } from "./deps";
 import buildUnallocatedBreachesQuery from "./unallocated-breaches-query";
 
+const UNALLOCATED_BREACH_GRACE_PERIOD_MS = 24 * 60 * 60 * 1000;
+
 export type PopulateUnallocatedBreachesEvent = {
   date: string;
 };
@@ -23,7 +25,7 @@ export default function createHandler(deps: Deps) {
     if (Number.isNaN(eventDate.getTime())) {
       throw new TypeError(`Invalid event date: ${event.date}`);
     }
-    eventDate.setTime(eventDate.getTime() - 60 * 60 * 1000);
+    eventDate.setTime(eventDate.getTime() - UNALLOCATED_BREACH_GRACE_PERIOD_MS);
 
     try {
       const rows = await runAthenaQuery(
