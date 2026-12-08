@@ -158,7 +158,6 @@ jobs:
     name: "Publish stage"
     needs: [metadata, acceptance-stage]
     uses: ./.github/workflows/stage-5-publish.yaml
-    # if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish)
     if: needs.metadata.outputs.does_pull_request_exist == 'true' || (github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'reopened')) || (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     with:
       build_datetime: "${{ needs.metadata.outputs.build_datetime }}"
