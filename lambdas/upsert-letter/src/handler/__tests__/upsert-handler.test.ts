@@ -538,8 +538,19 @@ describe("createUpsertLetterHandler", () => {
   test("extracts dimensions from a hash-separated group ID", () => {
     const event = createSupplierStatusChangeEvent();
     event.data.groupId = "client-1#campaign-1#template-1";
+    const allocationDetails = {
+      supplierSpec: {
+        supplierId: "",
+        specId: "spec1",
+        priority: 10,
+        billingId: "billing1",
+      },
+      allocationStatus: {
+        status: "PENDING",
+      },
+    };
 
-    expect(extractDimensionsFromLetterEvent(event, undefined)).toEqual({
+    expect(extractDimensionsFromLetterEvent(event, allocationDetails)).toEqual({
       Supplier: "supplier1",
       Status: "RETURNED",
       ClientId: "client-1",
