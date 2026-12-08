@@ -104,8 +104,8 @@ The identifier will be included as the origin domain in the subject of any corre
       description:
         "Identifier for the group which this letter assigned to for reporting purposes.",
       examples: [
-        "client_template",
-        "00f3b388-bbe9-41c9-9e76-052d37ee8988_20a1ab22-6136-47ae-ac0f-989f382be8df",
+        "client#template",
+        "00f3b388-bbe9-41c9-9e76-052d37ee8988#20a1ab22-6136-47ae-ac0f-989f382be8df",
       ],
     }),
 
