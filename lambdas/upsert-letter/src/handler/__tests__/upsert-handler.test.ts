@@ -535,7 +535,19 @@ describe("createUpsertLetterHandler", () => {
       TemplateId: "template1",
     });
   });
+  test("extracts dimensions from a hash-separated group ID", () => {
+    const event = createSupplierStatusChangeEvent();
+    event.data.groupId = "client-1#campaign-1#template-1";
 
+    expect(extractDimensionsFromLetterEvent(event, undefined)).toEqual({
+      Supplier: "supplier1",
+      Status: "RETURNED",
+      ClientId: "client-1",
+      CampaignId: "campaign-1",
+      GroupId: "client-1#campaign-1#template-1",
+      TemplateId: "template-1",
+    });
+  });
   test("uses unknown update dimensions when group ID is empty or partial", async () => {
     const emptyGroupEvent = createSupplierStatusChangeEvent();
     emptyGroupEvent.data.groupId = "";
