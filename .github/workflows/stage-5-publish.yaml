@@ -223,35 +223,20 @@ jobs:
       packages: write
       contents: read
     steps:
+      - name: "Checkout code"
+        uses: actions/checkout@v7.0.1
       - name: "Get the artefacts"
         uses: actions/download-artifact@v8.0.2
         with:
-          path: .
+          path: ${{ runner.temp }}/sdk-ts
           name: sdk-ts-${{ inputs.version }}
-      - name: Setup mise
-        uses: jdx/mise-action@v4.3.0
+      - name: Setup Node.js and pnpm from mise
+        uses: $/.github/actions/node-install
         with:
-          install: false
-          cache: true
-      - name: Resolve Node.js version
-        id: node
-        run: echo "version=$(mise config get tools.node --file mise.toml)" >> "$GITHUB_OUTPUT"
-      - name: Install locked Node.js
-        run: mise --locked install node
-        env:
-          MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES: none
-      - name: 'Setup pnpm'
-        uses: pnpm/action-setup@v6.0.8
-        with:
-          version: ${{ steps.node.outputs.version }}
-      - name: 'Use Node.js'
-        uses: actions/setup-node@v6.4.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          registry-url: 'https://npm.pkg.github.com'
-          scope: '@nhsdigital'
-          cache: 'pnpm'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          install_dependencies: "false"
       - name: 'Build & Publish NPM Package'
+        working-directory: ${{ runner.temp }}/sdk-ts
         run: |
           pnpm install
           pnpm build
