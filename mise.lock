@@ -183,10 +183,6 @@ version = "1.14.9"
 backend = "aqua:hashicorp/terraform"
 specifiers = ["1.14.9"]
 
-[tools.terraform."platforms.linux-arm64"]
-checksum = "sha256:863002085b886453795d9ff4b8989b8468784478150b70ba8a1df3e3ad66da99"
-url = "https://releases.hashicorp.com/terraform/1.14.9/terraform_1.14.9_linux_arm64.zip"
-
 [tools.terraform."platforms.linux-x64"]
 checksum = "sha256:2e5cffc20a0b48a67a76268723bd5a10b8666f69b2aa4f04906e206726bedd63"
 url = "https://releases.hashicorp.com/terraform/1.14.9/terraform_1.14.9_linux_amd64.zip"
@@ -194,10 +190,6 @@ url = "https://releases.hashicorp.com/terraform/1.14.9/terraform_1.14.9_linux_am
 [tools.terraform."platforms.macos-arm64"]
 checksum = "sha256:5bc0b11b7a63c8984a41d82523356df46f7833c2e9651a39a7f8919422de5cde"
 url = "https://releases.hashicorp.com/terraform/1.14.9/terraform_1.14.9_darwin_arm64.zip"
-
-[tools.terraform."platforms.macos-x64"]
-checksum = "sha256:26dd7593d22e9d99ec09380f0869718f649be7b7f954d888611335e6a84961f8"
-url = "https://releases.hashicorp.com/terraform/1.14.8/terraform_1.14.8_darwin_amd64.zip"
 
 [[tools.uv]]
 version = "0.13.5"
