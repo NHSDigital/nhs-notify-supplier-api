@@ -87,3 +87,4 @@ runs:
           --boundedContext "notify-supplier" \
           --targetDomain "$TARGET_DOMAIN" \
           --version "${{ inputs.version }}" \
+          --internalRef "fix/CCM-26635_proxygen-install-fails"
