@@ -3,13 +3,64 @@ import subprocess
 import pathlib
 import time
 import json
+import logging
+from datetime import datetime, timezone
+import boto3
+import pytest
 import requests
+from botocore.exceptions import BotoCoreError, ClientError
 from lib.constants import SUPPLIER, resolve_aws_account_id
-from lib.errorhandler import ErrorHandler
+from lib.errorhandler import ErrorHandler, describe_response
 
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 _CLI_WORKSPACE = "nhs-notify-supplier-api-letter-test-data-utility"
+logger = logging.getLogger(__name__)
+
+
+def release_test_letters(letter_ids: list[str]) -> None:
+    if not letter_ids:
+        return
+    try:
+        resolve_aws_account_id()
+        table = boto3.resource("dynamodb", region_name="eu-west-2").Table(
+            f"nhs-{os.environ.get('TARGET_ENVIRONMENT', 'main')}-supapi-letters"
+        )
+        for letter_id in letter_ids:
+            try:
+                table.update_item(
+                    Key={"id": letter_id, "supplierId": SUPPLIER},
+                    UpdateExpression="SET #status = :accepted, previousStatus = #status, "
+                    "supplierStatus = :supplier_status, updatedAt = :updated_at",
+                    ConditionExpression="#status = :pending",
+                    ExpressionAttributeNames={"#status": "status"},
+                    ExpressionAttributeValues={
+                        ":accepted": "ACCEPTED",
+                        ":pending": "PENDING",
+                        ":supplier_status": f"{SUPPLIER}#ACCEPTED",
+                        ":updated_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                )
+            except ClientError as error:
+                if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                    logger.warning("Clean-up: could not release letter %s: %s", letter_id, error)
+            except BotoCoreError as error:
+                logger.warning("Clean-up: could not release letter %s: %s", letter_id, error)
+    except (BotoCoreError, ClientError, RuntimeError) as error:
+        logger.warning("Clean-up: could not initialise DynamoDB: %s", error)
+
+
+@pytest.fixture
+def pending_letter_ids():
+    letter_ids = []
+
+    def seed(url, headers, letters_endpoint, limit=1, **kwargs):
+        return get_pending_letter_ids(
+            url, headers, letters_endpoint, limit, tracked_ids=letter_ids, **kwargs
+        )
+
+    yield seed
+    release_test_letters(letter_ids)
 
 def create_test_data(count: int = 10) -> list[str]:
     """Seed PENDING letters by delegating to the shared letter-test-data CLI.
@@ -70,42 +121,46 @@ def get_pending_letter_ids(
     headers: dict,
     letters_endpoint: str,
     limit: int = 1,
-    timeout_s: int = 20,
+    timeout_s: int = 60,
     interval_s: int = 2,
-    retries: int = 5,
+    tracked_ids: list[str] | None = None,
 ) -> list:
-    """Injects the given number of pending letters as test data, then waits for them to become
-    visible via the getLetters endpoint.
+    """Seeds the given number of PENDING letters, then waits until each one is readable via
+    GET /letters/{id} for the supplier registered in the Apigee App.
 
-    Because the getLetters endpoint increases the visibility timeout, if it is called immediately again before the letter's visibility timeout expires, the same letter will not be returned in the response.
-
-    Retries to account for other tests running in parallel stealing the letters.
+    GET /letters/{id} is used rather than GET /letters because the list endpoint only returns
+    up to `limit` letters from the supplier's whole queue backlog and hides every letter it returns
+    for the visibility timeout. Under a large backlog or with parallel tests it may never return the
+    newly seeded letters.
 
     Returns a list of letter ID strings.
 
-    Raises TimeoutError if the expected number of pending letters do not appear within the timeout period.
+    Raises TimeoutError if the seeded letters are not readable as PENDING within the timeout period.
     """
-
-    for _ in range(retries):
-        letterIds = create_test_data(limit)
-        deadline = time.monotonic() + timeout_s
-        data = []
-        while time.monotonic() < deadline:
-            # Retrieves letters based on the supplier registered in the Apigee App
-            response = requests.get(
-                f"{url}{letters_endpoint}", headers=headers
-            )
+    letter_ids = create_test_data(limit)
+    if tracked_ids is not None:
+        tracked_ids.extend(letter_ids)
+    pending_ids = set(letter_ids)
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        for letter_id in sorted(pending_ids):
+            response = requests.get(f"{url}{letters_endpoint}/{letter_id}", headers=headers)
             ErrorHandler.handle_retry(response)
-            response.raise_for_status()
-            data.extend(response.json().get("data", []))
-            idsFound = [ item.get("id") for item in data ]
-            if set(letterIds).issubset(idsFound):
-                print(f"Found all created letter IDs: {letterIds}")
-                return letterIds
-            print(f"Expected letter IDs {letterIds} not found in response. Retrying in {interval_s} seconds...")
-            time.sleep(interval_s)
+            if response.status_code == 200:
+                status = response.json().get("data", {}).get("attributes", {}).get("status")
+                if status == "PENDING":
+                    pending_ids.discard(letter_id)
+            elif response.status_code != 404:
+                raise AssertionError(
+                    f"Unexpected response while waiting for seeded letter:\n{describe_response(response)}"
+                )
+        if not pending_ids:
+            print(f"All seeded letter IDs are PENDING: {letter_ids}")
+            return letter_ids
+        print(f"Seeded letter IDs {sorted(pending_ids)} not PENDING yet. Retrying in {interval_s} seconds...")
+        time.sleep(interval_s)
 
     raise TimeoutError(
-        f"Timed out after {retries} retries waiting for {limit} PENDING letter(s) at "
-        f"{url}{letters_endpoint}"
+        f"Timed out after {timeout_s}s waiting for seeded letter(s) {sorted(pending_ids)} to be PENDING at "
+        f"{url}{letters_endpoint}/{{id}}"
     )
