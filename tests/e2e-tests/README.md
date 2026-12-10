@@ -34,6 +34,14 @@ be for the TestSupplier1 app.
 
 The values have been redacted here but you can obtain them from another team member, or check [.env.template](/.env.template) for more information on how to set them up.
 
+## Unit Tests
+
+The `unit` folder tests the e2e helpers without calling a deployed environment. CI runs them in the "Unit tests" job. To run them locally:
+
+```bash
+cd tests/e2e-tests && poetry install && PYTHONPATH=. poetry run pytest -q -n 0 unit
+```
+
 ## Test Data and Flakiness
 
 - e2e requests go through the Apigee proxy and use the supplier registered for the app (`supplier1`), which some component tests also use in the same environment.
