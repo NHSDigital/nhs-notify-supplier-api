@@ -260,6 +260,30 @@ def test_ac1_ac2_sameday_letter_does_not_breach_before_cutoff_boundary(
     assert not metrics_for_test(counts, sameday_test_batch)
 
 
+def test_ac4_ac5_alarm_triggers_once_and_does_not_duplicate(
+    sameday_test_batch, sameday_breach_events
+):
+    deadline = time.monotonic() + 420
+    while time.monotonic() < deadline:
+        alarms = cloudwatch.describe_alarms(AlarmNames=[ALARM_NAME])["MetricAlarms"]
+        assert len(alarms) == 1
+        if alarms[0]["StateValue"] == "ALARM":
+            break
+        time.sleep(5)
+    else:
+        raise AssertionError(f"{ALARM_NAME} did not enter ALARM")
+    first_transition_time = alarms[0]["StateUpdatedTimestamp"]
+    counts, rows = run_sla_step_function(
+        sameday_test_batch["breach"], sameday_test_batch["client_id"], True
+    )
+    assert len(metrics_for_test(counts, sameday_test_batch)) == 1
+    assert len(rows_for_test(rows, sameday_test_batch)) == 1
+    time.sleep(15)
+    alarm = cloudwatch.describe_alarms(AlarmNames=[ALARM_NAME])["MetricAlarms"][0]
+    assert alarm["StateValue"] == "ALARM"
+    assert alarm["StateUpdatedTimestamp"] == first_transition_time
+
+
 def test_ac1_ac2_sameday_breach_detected_with_dimensions_at_cutoff(
     sameday_test_batch, sameday_breach_events
 ):
@@ -312,30 +336,6 @@ def test_ac3_terminal_and_non_sameday_letters_excluded_from_sameday_metrics(
     }
     assert not any(metric["CampaignId"] in excluded for metric in matching)
     assert not any(row["campaignid"] in excluded for row in rows_for_test(rows, sameday_test_batch))
-
-
-def test_ac4_ac5_alarm_triggers_once_and_does_not_duplicate(
-    sameday_test_batch, sameday_breach_events
-):
-    deadline = time.monotonic() + 420
-    while time.monotonic() < deadline:
-        alarms = cloudwatch.describe_alarms(AlarmNames=[ALARM_NAME])["MetricAlarms"]
-        assert len(alarms) == 1
-        if alarms[0]["StateValue"] == "ALARM":
-            break
-        time.sleep(5)
-    else:
-        raise AssertionError(f"{ALARM_NAME} did not enter ALARM")
-    first_transition_time = alarms[0]["StateUpdatedTimestamp"]
-    counts, rows = run_sla_step_function(
-        sameday_test_batch["breach"], sameday_test_batch["client_id"], True
-    )
-    assert len(metrics_for_test(counts, sameday_test_batch)) == 1
-    assert len(rows_for_test(rows, sameday_test_batch)) == 1
-    time.sleep(15)
-    alarm = cloudwatch.describe_alarms(AlarmNames=[ALARM_NAME])["MetricAlarms"][0]
-    assert alarm["StateValue"] == "ALARM"
-    assert alarm["StateUpdatedTimestamp"] == first_transition_time
 
 
 def test_step_function_already_running_concurrency_guard(sameday_test_batch):
