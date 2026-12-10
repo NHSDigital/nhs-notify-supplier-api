@@ -260,19 +260,34 @@ def test_ac1_ac2_sameday_letter_does_not_breach_before_cutoff_boundary(
     assert not metrics_for_test(counts, sameday_test_batch)
 
 
-def test_ac4_ac5_alarm_triggers_once_and_does_not_duplicate(
-    sameday_test_batch, sameday_breach_events
-):
+# Run before the other positive cases, which can already put the shared alarm into ALARM.
+def test_ac4_ac5_alarm_triggers_once_and_does_not_duplicate(sameday_test_batch):
+    alarms = cloudwatch.describe_alarms(AlarmNames=[ALARM_NAME])["MetricAlarms"]
+    assert len(alarms) == 1
+    if alarms[0]["StateValue"] == "ALARM":
+        pytest.skip(f"{ALARM_NAME} is already in ALARM; cannot attribute a new transition")
+
+    start = datetime.now(timezone.utc)
+    counts, rows = run_sla_step_function(
+        sameday_test_batch["breach"], sameday_test_batch["client_id"], True
+    )
+    assert len(metrics_for_test(counts, sameday_test_batch)) == 1
+    assert len(rows_for_test(rows, sameday_test_batch)) == 1
+
     deadline = time.monotonic() + 420
     while time.monotonic() < deadline:
         alarms = cloudwatch.describe_alarms(AlarmNames=[ALARM_NAME])["MetricAlarms"]
         assert len(alarms) == 1
-        if alarms[0]["StateValue"] == "ALARM":
+        alarm = alarms[0]
+        if (
+            alarm["StateValue"] == "ALARM"
+            and alarm["StateTransitionedTimestamp"] >= start
+        ):
             break
         time.sleep(5)
     else:
-        raise AssertionError(f"{ALARM_NAME} did not enter ALARM")
-    first_transition_time = alarms[0]["StateUpdatedTimestamp"]
+        raise AssertionError(f"{ALARM_NAME} did not transition to ALARM after {start}")
+    first_transition_time = alarm["StateTransitionedTimestamp"]
     counts, rows = run_sla_step_function(
         sameday_test_batch["breach"], sameday_test_batch["client_id"], True
     )
@@ -281,7 +296,7 @@ def test_ac4_ac5_alarm_triggers_once_and_does_not_duplicate(
     time.sleep(15)
     alarm = cloudwatch.describe_alarms(AlarmNames=[ALARM_NAME])["MetricAlarms"][0]
     assert alarm["StateValue"] == "ALARM"
-    assert alarm["StateUpdatedTimestamp"] == first_transition_time
+    assert alarm["StateTransitionedTimestamp"] == first_transition_time
 
 
 def test_ac1_ac2_sameday_breach_detected_with_dimensions_at_cutoff(
