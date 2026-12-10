@@ -589,26 +589,6 @@ export async function updateVolumeGroupData(
   return previousDate;
 }
 
-export async function getVolumeGroupData(volumeGroupId: string): Promise<any> {
-  const { Item } = await docClient.send(
-    new GetCommand({
-      TableName: getSupplierConfigTableName(),
-      Key: {
-        pk: "ENTITY#volume-group",
-        sk: `ID#${volumeGroupId}`,
-      },
-    }),
-  );
-
-  if (!Item) {
-    throw new Error(
-      `Volume group data was not found in supplier config table for id ${volumeGroupId}`,
-    );
-  }
-
-  return Item;
-}
-
 export async function updateSupplierAllocation(
   supplierId: string,
   volumeGroupId: string,
