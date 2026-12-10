@@ -20,6 +20,7 @@ node_modules
 .node-version
 */node_modules
 /.pnp
+/.pnpm-store
 .pnp.js
 /build
 dist
