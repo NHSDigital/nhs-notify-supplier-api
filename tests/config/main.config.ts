@@ -10,12 +10,11 @@ const localConfig: PlaywrightTestConfig = {
   reporter: getReporters("api-test"),
   projects: [
     {
-      // GET /letters changes queue visibility. Populated responses use test-owned suppliers.
+      // GET /letters changes queue visibility. Each populated-list test uses its own
+      // supplier from the letterQueue fixture, so the specs can run in parallel.
       name: "letter-list-tests",
       testDir: path.resolve(__dirname, "../component-tests/letter-list-tests"),
       testMatch: "**/*.spec.ts",
-      fullyParallel: false,
-      workers: 1,
     },
     {
       name: "apiGateway-tests",
@@ -26,7 +25,6 @@ const localConfig: PlaywrightTestConfig = {
       name: "events-tests",
       testDir: path.resolve(__dirname, "../component-tests/events-tests"),
       testMatch: "**/*.spec.ts",
-      dependencies: ["apiGateway-tests"],
     },
     {
       name: "allocation-tests",
@@ -35,7 +33,7 @@ const localConfig: PlaywrightTestConfig = {
     },
     {
       // Specs that overwrite or assert exact supplier-quotas counters. They run one at a time,
-      // after the allocation and event-subscription projects.
+      // after every project that sends letters through the allocator.
       name: "allocation-serial-tests",
       testDir: path.resolve(
         __dirname,
@@ -44,7 +42,7 @@ const localConfig: PlaywrightTestConfig = {
       testMatch: "**/*.spec.ts",
       fullyParallel: false,
       workers: 1,
-      dependencies: ["allocation-tests", "events-tests"],
+      dependencies: ["allocation-tests", "events-tests", "letter-list-tests"],
     },
   ],
 };
