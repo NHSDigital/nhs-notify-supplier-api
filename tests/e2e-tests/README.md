@@ -33,3 +33,9 @@ Note:  The NON_PROD_API_KEY should be for the Supplier1 app in APIGEE, while the
 be for the TestSupplier1 app.
 
 The values have been redacted here but you can obtain them from another team member, or check [.env.template](/.env.template) for more information on how to set them up.
+
+## SLA tests
+
+The alarm tests are not part of the default API acceptance run. To run them serially against a deployed non-production environment, set `TARGET_ENVIRONMENT`, `TARGET_ACCOUNT_GROUP` and AWS credentials, install the Poetry dependencies, and run `make test-e2e-sla` from the repository root.
+
+These tests write and delete test objects in the reporting bucket, start the shared SLA state machine for historical dates, and publish real breach metrics that can affect the environment's alarms. Do not run them concurrently with another SLA test run or the scheduled SLA execution. The weekday and weekend scenarios only run in supplier-dev `main` in `eu-west-2`. The alarm transition test skips if the shared alarm is already in ALARM.
