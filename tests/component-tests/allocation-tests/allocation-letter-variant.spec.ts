@@ -12,6 +12,11 @@ import {
 import { pollQueueForLetterEvent } from "tests/helpers/aws-queue-helper";
 import { createPreparedV1Event } from "tests/helpers/event-fixtures";
 import { sendSnsEvent } from "tests/helpers/send-sns-event";
+import { releaseTestLetters } from "tests/helpers/letter-cleanup-helper";
+
+const testLetterIds: string[] = [];
+
+test.afterEach(() => releaseTestLetters(testLetterIds.splice(0)));
 
 test.describe("Letter Variant Tests", () => {
   test.setTimeout(180_000); // 3 minutes for long running polling
@@ -60,6 +65,7 @@ test.describe("Letter Variant Tests", () => {
   test("Verify that supplierId on letter variant takes precedence over volume group", async () => {
     const letterVariant = getVariantsForAllocation(3);
     const domainId = randomUUID();
+    testLetterIds.push(domainId);
     const preparedEvent = createPreparedV1Event({
       domainId,
       letterVariantId: letterVariant,

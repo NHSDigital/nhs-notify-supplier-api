@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { SUPPLIERID, SUPPLIER_LETTERS } from "../../constants/api-constants";
 import getRestApiGatewayBaseUrl from "../../helpers/aws-gateway-helper";
+import { releaseTestLetters } from "../../helpers/letter-cleanup-helper";
 import {
   patch400ErrorResponseBody,
   patchFailureRequestBody,
@@ -24,11 +25,16 @@ test.beforeAll(async () => {
   baseUrl = await getRestApiGatewayBaseUrl();
 });
 
+const testLetterIds: string[] = [];
+
+test.afterEach(() => releaseTestLetters(testLetterIds.splice(0)));
+
 test.describe("API Gateway Tests to Verify Patch Status Endpoint", () => {
   test(`Patch /letters returns 202 and status is updated to ACCEPTED`, async ({
     request,
   }) => {
     const letterIds: string[] = await createTestData(SUPPLIERID);
+    testLetterIds.push(...letterIds);
     const createdLetter = await waitForLetterStatus(
       SUPPLIERID,
       letterIds[0],
@@ -59,6 +65,7 @@ test.describe("API Gateway Tests to Verify Patch Status Endpoint", () => {
     request,
   }) => {
     const letterIds: string[] = await createTestData(SUPPLIERID);
+    testLetterIds.push(...letterIds);
     const createdLetter = await waitForLetterStatus(
       SUPPLIERID,
       letterIds[0],
