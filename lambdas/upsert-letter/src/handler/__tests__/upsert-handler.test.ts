@@ -285,7 +285,7 @@ describe("createUpsertLetterHandler", () => {
     expect(insertedV2Letter.billingRef).toBe("spec1");
     expect(insertedV2Letter.url).toBe("s3://letterDataBucket/letter1.pdf");
     expect(insertedV2Letter.status).toBe("PENDING");
-    expect(insertedV2Letter.groupId).toBe("client1-campaign1-template1");
+    expect(insertedV2Letter.groupId).toBe("client1#campaign1#template1");
     expect(insertedV2Letter.source).toBe("/data-plane/letter-rendering/test");
     expect(insertedV2Letter.specificationBillingId).toBe("billing1");
     expect(insertedV2Letter.priority).toBe(10);
@@ -298,7 +298,7 @@ describe("createUpsertLetterHandler", () => {
     expect(insertedV1Letter.billingRef).toBe("spec2");
     expect(insertedV1Letter.url).toBe("s3://letterDataBucket/letter1.pdf");
     expect(insertedV1Letter.status).toBe("PENDING");
-    expect(insertedV1Letter.groupId).toBe("client1-campaign1-template1");
+    expect(insertedV1Letter.groupId).toBe("client1#campaign1#template1");
     expect(insertedV1Letter.source).toBe("/data-plane/letter-rendering/test");
     expect(insertedV1Letter.specificationBillingId).toBe("billing2");
     expect(insertedV1Letter.priority).toBe(10);
@@ -315,7 +315,7 @@ describe("createUpsertLetterHandler", () => {
       "upsertLetter",
       {
         Supplier: "supplier1",
-        GroupId: "client1-campaign1-template1",
+        GroupId: "client1#campaign1#template1",
         CampaignId: "campaign1",
         ClientId: "client1",
         Status: "PENDING",
@@ -396,7 +396,7 @@ describe("createUpsertLetterHandler", () => {
     expect(insertedV2Letter.reasonText).toBe(
       "No suppliers available for allocation of V2",
     );
-    expect(insertedV2Letter.groupId).toBe("client1-campaign1-template1");
+    expect(insertedV2Letter.groupId).toBe("client1#campaign1#template1");
     expect(insertedV2Letter.source).toBe("/data-plane/letter-rendering/test");
     expect(insertedV2Letter.specificationBillingId).toBe("unknown");
     expect(insertedV2Letter.priority).toBe(0);
@@ -413,7 +413,7 @@ describe("createUpsertLetterHandler", () => {
     expect(insertedV1Letter.reasonText).toBe(
       "No suppliers available for allocation of V1",
     );
-    expect(insertedV1Letter.groupId).toBe("client1-campaign1-template1");
+    expect(insertedV1Letter.groupId).toBe("client1#campaign1#template1");
     expect(insertedV1Letter.source).toBe("/data-plane/letter-rendering/test");
     expect(insertedV1Letter.specificationBillingId).toBe("unknown");
     expect(insertedV1Letter.priority).toBe(0);
@@ -531,11 +531,34 @@ describe("createUpsertLetterHandler", () => {
       Status: "PENDING",
       ClientId: "client1",
       CampaignId: "campaign1",
-      GroupId: "client1-campaign1-template1",
+      GroupId: "client1#campaign1#template1",
       TemplateId: "template1",
     });
   });
+  test("extracts dimensions from a hash-separated group ID", () => {
+    const event = createSupplierStatusChangeEvent();
+    event.data.groupId = "client-1#campaign-1#template-1";
+    const allocationDetails = {
+      supplierSpec: {
+        supplierId: "",
+        specId: "spec1",
+        priority: 10,
+        billingId: "billing1",
+      },
+      allocationStatus: {
+        status: "PENDING",
+      },
+    };
 
+    expect(extractDimensionsFromLetterEvent(event, allocationDetails)).toEqual({
+      Supplier: "supplier1",
+      Status: "RETURNED",
+      ClientId: "client-1",
+      CampaignId: "campaign-1",
+      GroupId: "client-1#campaign-1#template-1",
+      TemplateId: "template-1",
+    });
+  });
   test("uses unknown update dimensions when group ID is empty or partial", async () => {
     const emptyGroupEvent = createSupplierStatusChangeEvent();
     emptyGroupEvent.data.groupId = "";
@@ -619,7 +642,7 @@ describe("createUpsertLetterHandler", () => {
         CampaignId: "unknown",
         TemplateId: "unknown",
         Supplier: "supplier1",
-        GroupId: "-unknown-unknown",
+        GroupId: "#unknown#unknown",
         Status: "PENDING",
       },
       expect.objectContaining({

@@ -37,7 +37,7 @@ function isObject(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// groupId is "<clientId>-<campaignId>-<templateId>"; missing or blank parts stay undefined
+// groupId is "<clientId>-<campaignId>-<templateId>" or "<clientId>#<campaignId>#<templateId>"; missing or blank parts stay undefined
 function parseGroupId(groupId: unknown): {
   clientId?: string;
   campaignId?: string;
@@ -45,7 +45,8 @@ function parseGroupId(groupId: unknown): {
   if (typeof groupId !== "string") {
     return {};
   }
-  const [clientId, campaignId] = groupId.split("-");
+  const separator = groupId.includes("#") ? "#" : "-";
+  const [clientId, campaignId] = groupId.split(separator);
   return {
     clientId: clientId?.trim() || undefined,
     campaignId: campaignId?.trim() || undefined,
