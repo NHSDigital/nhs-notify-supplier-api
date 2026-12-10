@@ -10,15 +10,17 @@ const localConfig: PlaywrightTestConfig = {
   reporter: getReporters("api-test"),
   projects: [
     {
-      name: "integration-tests",
-      testDir: path.resolve(__dirname, "../component-tests/integration-tests"),
+      // GET /letters changes queue visibility. Populated responses use test-owned suppliers.
+      name: "letter-list-tests",
+      testDir: path.resolve(__dirname, "../component-tests/letter-list-tests"),
       testMatch: "**/*.spec.ts",
+      fullyParallel: false,
+      workers: 1,
     },
     {
       name: "apiGateway-tests",
       testDir: path.resolve(__dirname, "../component-tests/apiGateway-tests"),
       testMatch: "**/*.spec.ts",
-      dependencies: ["integration-tests"],
     },
     {
       name: "events-tests",
@@ -43,12 +45,6 @@ const localConfig: PlaywrightTestConfig = {
       fullyParallel: false,
       workers: 1,
       dependencies: ["allocation-tests", "events-tests"],
-    },
-    {
-      name: "letterQueue-tests", // Needs to run last as tests visibility timeout and can impact other tests if run before them
-      testDir: path.resolve(__dirname, "../component-tests/letterQueue-tests"),
-      testMatch: "**/*.spec.ts",
-      dependencies: ["events-tests"],
     },
   ],
 };
