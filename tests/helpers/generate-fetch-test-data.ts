@@ -1,6 +1,5 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
-  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   QueryCommand,
@@ -300,20 +299,6 @@ export async function waitForLetterStatus(
   );
 }
 
-export const deleteLettersBySupplier = async (
-  supplierId: string,
-  id: string,
-) => {
-  const resp = await docClient.send(
-    new DeleteCommand({
-      TableName: LETTERSTABLENAME,
-      Key: { id, supplierId },
-      ReturnValues: "ALL_OLD",
-    }),
-  );
-  return resp.Attributes;
-};
-
 export async function checkSupplierExists(
   supplierId: string,
 ): Promise<boolean> {
@@ -395,85 +380,36 @@ export async function checkLetterQueueTable(
 export async function getLettersFromQueueViaIndex(
   supplierId: string,
 ): Promise<PendingLetter[]> {
-  const MAX_ATTEMPTS = 5;
-  const RETRY_DELAY_MS = 10_000;
-
-  try {
-    const params = {
+  const { Items } = await docClient.send(
+    new QueryCommand({
       TableName: LETTERQUEUE_TABLENAME,
       IndexName: "queueSortOrder-index",
       KeyConditionExpression: "supplierId = :supplierId",
       ExpressionAttributeValues: {
         ":supplierId": supplierId,
       },
-    };
-
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      const { Items } = await docClient.send(new QueryCommand(params));
-
-      if (Items !== undefined && Items.length > 0) {
-        logger.info(
-          `Queried letter queue table to verify existence for supplier ${supplierId} and found items.`,
-        );
-
-        // assumes no pagination needed as we expect a small number of letters in the queue for the test supplier
-        return z.array(PendingLetterSchema).parse(Items);
-      }
-      if (attempt < MAX_ATTEMPTS) {
-        logger.info(
-          `Retrying get letters from queue for supplierId ${supplierId} in ${RETRY_DELAY_MS}ms`,
-        );
-        await delay(RETRY_DELAY_MS);
-      }
-    }
-    return [];
-  } catch (error) {
-    logger.error({ supplierId, error }, "Letter queue query failed");
-    return [];
-  }
+    }),
+  );
+  return z.array(PendingLetterSchema).parse(Items);
 }
 
 export async function getLetterFromQueueById(
   supplierId: string,
   letterId: string,
-): Promise<PendingLetter[]> {
-  const MAX_ATTEMPTS = 5;
-  const RETRY_DELAY_MS = 10_000;
-
-  try {
-    const params = {
+): Promise<PendingLetter> {
+  const { Item } = await docClient.send(
+    new GetCommand({
       TableName: LETTERQUEUE_TABLENAME,
-      KeyConditionExpression:
-        "supplierId = :supplierId AND letterId = :letterId",
-      ExpressionAttributeValues: {
-        ":supplierId": supplierId,
-        ":letterId": letterId,
-      },
-    };
-
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      const { Items } = await docClient.send(new QueryCommand(params));
-
-      if (Items !== undefined && Items.length > 0) {
-        logger.info(
-          `Queried letter queue table to verify existence for supplier ${supplierId} and found items.`,
-        );
-
-        // assumes no pagination needed as we expect a small number of letters in the queue for the test supplier
-        return z.array(PendingLetterSchema).parse(Items);
-      }
-      if (attempt < MAX_ATTEMPTS) {
-        logger.info(
-          `Retrying get letters from queue for supplierId ${supplierId} in ${RETRY_DELAY_MS}ms`,
-        );
-        await delay(RETRY_DELAY_MS);
-      }
-    }
-    return [];
-  } catch (error) {
-    logger.error({ supplierId, error }, "Letter queue query failed");
-    return [];
+      Key: { supplierId, letterId },
+      ConsistentRead: true,
+    }),
+  );
+  if (!Item) {
+    throw new Error(
+      `Letter ${letterId} was not in the queue for ${supplierId}`,
+    );
   }
+  return PendingLetterSchema.parse(Item);
 }
 
 export async function getLettersFromSupplierTable(

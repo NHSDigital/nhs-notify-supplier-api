@@ -2,8 +2,12 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import {
   SupplierFactorLog,
+  adjustSupplierDailyAllocation,
+  adjustSupplierOverallAllocation,
+  getAllocationDate,
   getAllocationLog,
   getAllocationLogForDomainId,
+  getLetterDailyAllocationFromDb,
   getLetterVariantConfigFromDb,
   getOrSeedLetterDailyAllocationFromDb,
   getOrSeedOverallAllocationFromDb,
@@ -18,13 +22,20 @@ import {
   buildWeightingSnapshot,
   getLowestWeightingSupplier,
 } from "tests/helpers/allocation-factor-helper";
+import { releaseTestLetters } from "tests/helpers/letter-cleanup-helper";
+
+const testLetterIds: string[] = [];
+
+test.afterEach(() => releaseTestLetters(testLetterIds.splice(0)));
 
 test.describe("Allocator Weighting Tests", () => {
   test.setTimeout(180_000);
 
   test("Verify weighting and lowest weighting supplier selection for multiple suppliers", async () => {
     const testStartedAt = Date.now();
+    const allocationDate = getAllocationDate();
     const domainId = randomUUID();
+    testLetterIds.push(domainId);
     const letterVariant = getVariantsForAllocation(4);
     const letterVariantConfig =
       await getLetterVariantConfigFromDb(letterVariant);
@@ -34,11 +45,11 @@ test.describe("Allocator Weighting Tests", () => {
       supplier4: 50,
     };
 
-    const dailyAllocation = await getOrSeedLetterDailyAllocationFromDb({
-      supplier3: 0,
-      supplier4: 0,
-    });
-    const overallAllocation = await getOrSeedOverallAllocationFromDb(
+    await getOrSeedLetterDailyAllocationFromDb(
+      { supplier3: 0, supplier4: 0 },
+      allocationDate,
+    );
+    await getOrSeedOverallAllocationFromDb(
       {
         supplier3: 0,
         supplier4: 0,
@@ -46,31 +57,36 @@ test.describe("Allocator Weighting Tests", () => {
       volGroupId,
     );
 
-    const originalDailySupplier3 = dailyAllocation.allocations.supplier3 ?? 0;
-    const originalDailySupplier4 = dailyAllocation.allocations.supplier4 ?? 0;
-    const originalOverallSupplier3 =
-      overallAllocation.allocations.supplier3 ?? 0;
-    const originalOverallSupplier4 =
-      overallAllocation.allocations.supplier4 ?? 0;
-
     const seededOverall = {
       supplier3: 900,
       supplier4: 100,
     };
 
+    const restoreCounters: (() => Promise<void>)[] = [];
     try {
-      await updateSupplierDailyAllocation("supplier3", 0);
-      await updateSupplierDailyAllocation("supplier4", 0);
-      await updateSupplierOverallAllocation(
-        "supplier3",
-        seededOverall.supplier3,
-        volGroupId,
-      );
-      await updateSupplierOverallAllocation(
-        "supplier4",
-        seededOverall.supplier4,
-        volGroupId,
-      );
+      for (const [supplierId, seeded] of Object.entries(seededOverall)) {
+        const oldDaily = await updateSupplierDailyAllocation(
+          supplierId,
+          0,
+          allocationDate,
+        );
+        restoreCounters.push(() =>
+          adjustSupplierDailyAllocation(supplierId, oldDaily, allocationDate),
+        );
+
+        const oldOverall = await updateSupplierOverallAllocation(
+          supplierId,
+          seeded,
+          volGroupId,
+        );
+        restoreCounters.push(() =>
+          adjustSupplierOverallAllocation(
+            supplierId,
+            oldOverall - seeded,
+            volGroupId,
+          ),
+        );
+      }
 
       const weightingSnapshot = buildWeightingSnapshot(
         seededOverall,
@@ -116,26 +132,35 @@ test.describe("Allocator Weighting Tests", () => {
         )?.factor,
       );
 
+      // The allocator saves the daily increment after the overall one.
+      await expect
+        .poll(
+          async () => {
+            const { allocations } =
+              await getLetterDailyAllocationFromDb(allocationDate);
+            return allocations.supplier4;
+          },
+          { timeout: 30_000 },
+        )
+        .toBeGreaterThanOrEqual(1);
+      await expect
+        .poll(
+          async () => {
+            const { allocations } =
+              await getOverallAllocationFromDb(volGroupId);
+            return allocations.supplier4;
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(101);
       const updatedOverallAllocation =
         await getOverallAllocationFromDb(volGroupId);
       expect(updatedOverallAllocation.allocations.supplier3).toBe(900);
-      expect(updatedOverallAllocation.allocations.supplier4).toBe(101);
       expect(supplierFactorLog.description).toBe(
         "Calculated supplier factors for allocation",
       );
     } finally {
-      await updateSupplierDailyAllocation("supplier3", originalDailySupplier3);
-      await updateSupplierDailyAllocation("supplier4", originalDailySupplier4);
-      await updateSupplierOverallAllocation(
-        "supplier3",
-        originalOverallSupplier3,
-        volGroupId,
-      );
-      await updateSupplierOverallAllocation(
-        "supplier4",
-        originalOverallSupplier4,
-        volGroupId,
-      );
+      await Promise.all(restoreCounters.map((restore) => restore()));
     }
   });
 });

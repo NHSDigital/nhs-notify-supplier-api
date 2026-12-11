@@ -55,7 +55,7 @@
     "test:pact": "./pact-tests/run-pact-tests.sh",
     "test:performance": "playwright test --config=config/performance/performance.config.ts --max-failures=10 --project=performance",
     "test:sandbox": "playwright test --config=config/sandbox.config.ts --max-failures=10 --project=sandbox",
-    "test:unit": "echo \"No unit tests for tests package\"",
+    "test:unit": "jest --config=jest.config.ts --runInBand helpers/__tests__",
     "typecheck": "tsc --noEmit"
   },
   "version": "0.0.1"

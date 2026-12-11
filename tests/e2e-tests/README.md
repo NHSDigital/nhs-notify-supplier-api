@@ -33,3 +33,19 @@ Note:  The NON_PROD_API_KEY should be for the Supplier1 app in APIGEE, while the
 be for the TestSupplier1 app.
 
 The values have been redacted here but you can obtain them from another team member, or check [.env.template](/.env.template) for more information on how to set them up.
+
+## Unit Tests
+
+The `unit` folder tests the e2e helpers without calling a deployed environment. CI runs them in the "Unit tests" job. To run them locally:
+
+```bash
+cd tests/e2e-tests && poetry install && PYTHONPATH=. poetry run pytest -q -n 0 unit
+```
+
+## Test Data and Flakiness
+
+- e2e requests go through the Apigee proxy and use the supplier registered for the app (`supplier1`), which some component tests also use in the same environment.
+- `get_pending_letter_ids` seeds letters with the letter-test-data CLI, then waits for each one through `GET /letters/{id}`. Don't use `GET /letters` to find seeded letters: it returns at most `limit` letters out of the whole supplier backlog and hides every letter it returns for the visibility timeout.
+- Use the `pending_letter_ids` fixture when seeding letters. Its teardown conditionally moves test-owned PENDING letters to ACCEPTED directly in DynamoDB, so the stream removes them from the queue; cleanup failures are logged without masking test failures.
+- The `GET /letters` Apigee smoke test checks the response shape and limit, and accepts an empty queue. The API Gateway component tests verify populated responses, hashes, priority ordering, and visibility using their own supplier and letters.
+- Each test sends a unique `X-Request-ID`. For a 5xx, `ErrorHandler.handle_retry` includes request and response trace headers in the failure, without logging response bodies, query strings or other headers. Use these to trace the failure in Apigee when nothing shows up in the lambda's CloudWatch logs. Only 429, 502 and 504 are retried.

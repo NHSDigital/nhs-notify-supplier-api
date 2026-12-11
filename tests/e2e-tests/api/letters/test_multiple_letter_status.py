@@ -5,17 +5,17 @@ import pytest
 from lib.fixtures import *  # NOSONAR
 from lib.constants import LETTERS_ENDPOINT
 from lib.generators import Generators
-from lib.letters import get_pending_letter_ids
+from lib.letters import pending_letter_ids
 from lib.errorhandler import ErrorHandler
 
 @pytest.mark.test
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_202_with_valid_headers(url, authentication_secret):
+def test_202_with_valid_headers(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=2)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=2)
     data = Generators.generate_multiple_valid_request(ids)
 
     print(f"calling POST {url}{LETTERS_ENDPOINT} with headers {headers} and body {data}")
@@ -32,10 +32,10 @@ def test_202_with_valid_headers(url, authentication_secret):
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_400_duplicates_in_request_body(url, authentication_secret):
+def test_400_duplicates_in_request_body(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=2)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=2)
     data = Generators.generate_duplicate_request(ids)
 
     print(f"calling POST {url}{LETTERS_ENDPOINT} with headers {headers} and body {data}")
@@ -53,10 +53,10 @@ def test_400_duplicates_in_request_body(url, authentication_secret):
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_400_invalid_status_in_request_body(url, authentication_secret):
+def test_400_invalid_status_in_request_body(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=3)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=3)
     data = Generators.generate_invalid_status_request(ids)
 
     print(f"calling POST {url}{LETTERS_ENDPOINT} with headers {headers} and body {data}")

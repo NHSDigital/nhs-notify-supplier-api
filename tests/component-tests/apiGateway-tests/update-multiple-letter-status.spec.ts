@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { SUPPLIERID, SUPPLIER_LETTERS } from "../../constants/api-constants";
 import getRestApiGatewayBaseUrl from "../../helpers/aws-gateway-helper";
+import { releaseTestLetters } from "../../helpers/letter-cleanup-helper";
 import {
   post500ErrorResponseBody,
   postDuplicateIDRequestBody,
@@ -22,11 +23,16 @@ test.beforeAll(async () => {
   baseUrl = await getRestApiGatewayBaseUrl();
 });
 
+const testLetterIds: string[] = [];
+
+test.afterEach(() => releaseTestLetters(testLetterIds.splice(0)));
+
 test.describe("API Gateway Tests to Verify post Status Endpoint", () => {
   test(`post /letters returns 202 and status is updated for multiple letters`, async ({
     request,
   }) => {
     const letterIds: string[] = await createTestData(SUPPLIERID, 4);
+    testLetterIds.push(...letterIds);
     const createdLetters = await Promise.all(
       letterIds.map((id) => waitForLetterStatus(SUPPLIERID, id, "PENDING")),
     );
@@ -68,6 +74,7 @@ test.describe("API Gateway Tests to Verify post Status Endpoint", () => {
     request,
   }) => {
     const letterIds: string[] = await createTestData(SUPPLIERID, 2);
+    testLetterIds.push(...letterIds);
     const createdLetters = await Promise.all(
       letterIds.map((id) => waitForLetterStatus(SUPPLIERID, id, "PENDING")),
     );
@@ -90,6 +97,7 @@ test.describe("API Gateway Tests to Verify post Status Endpoint", () => {
     request,
   }) => {
     const letterIds: string[] = await createTestData(SUPPLIERID, 2);
+    testLetterIds.push(...letterIds);
     const createdLetters = await Promise.all(
       letterIds.map((id) => waitForLetterStatus(SUPPLIERID, id, "PENDING")),
     );
@@ -112,6 +120,7 @@ test.describe("API Gateway Tests to Verify post Status Endpoint", () => {
     request,
   }) => {
     const letterIds: string[] = await createTestData(SUPPLIERID, 4);
+    testLetterIds.push(...letterIds);
     const createdLetters = await Promise.all(
       letterIds.map((id) => waitForLetterStatus(SUPPLIERID, id, "PENDING")),
     );

@@ -16,7 +16,7 @@ Test suites that validate the supplier API beyond individual package unit tests.
 
 ## Prerequisites
 
-Shared variants used by allocation and urgent-letter-priority component tests have status `PROD` in `config/suppliers/letter-variant/`. Deploy and seed these fixtures before running the tests; test setup does not overwrite shared variant statuses. The letter-variant tests create isolated temporary variants with statuses `DRAFT`, `INT`, and `DISABLED`, verify the inactive-variant log and DLQ delivery, and delete the temporary configuration afterwards.
+Shared variants used by allocation and event-subscription component tests have status `PROD` in `config/suppliers/letter-variant/`. Deploy and seed these fixtures before running the tests; test setup does not overwrite shared variant statuses. The letter-variant tests create isolated temporary variants with statuses `DRAFT`, `INT`, and `DISABLED`, verify the inactive-variant log and DLQ delivery, and delete the temporary configuration afterwards.
 
 Non-`PROD` variant tests expect successful DLQ delivery and assert the logger's emitted `log_reference` field; these are passing negative tests, not expected test failures.
 
@@ -58,7 +58,7 @@ Unit tests:
 pnpm run test:unit
 ```
 
-Exceptionally, this workspace doesn't contain any unit tests. See top package file for other workspaces.
+This workspace's unit tests cover acceptance-test helpers. See the root package scripts for unit tests in other workspaces.
 
 Component, sandbox, and performance tests (from `tests` workspace):
 
@@ -80,3 +80,15 @@ E2E tests (require AWS credentials and environment configuration):
 ```bash
 make .internal-dev-test (from root level Makefile)
 ```
+
+## Writing Component Tests Against Shared State
+
+All suites run against the same deployed environment, and most tests use `supplier1`. In CI, `.github/actions/test-types.json` lists `component-then-e2e`, so the component and e2e suites run one after the other in one job. Sandbox tests run in parallel because they don't touch AWS state. To keep the suites stable:
+
+- **`GET /letters` changes state.** Every letter it returns is hidden for the visibility timeout (10s on dev), and a call returns at most `limit` letters out of the supplier backlog. Specs that call the list endpoint belong in `component-tests/letter-list-tests/`. Use the `letterQueue` fixture for assertions on populated responses: it creates a supplier for the test, seeds only the required letters, and checks readiness without calling the list endpoint. It deletes only its own supplier and letters. This works against API Gateway directly; Apigee still uses `supplier1`. On a shared queue, assert on your own letter IDs rather than expecting the queue to be empty.
+- **Supplier quotas are shared counters.** The allocator updates the daily and per-volume-group allocation rows in the supplier-quotas table. Tests that overwrite those counters, or assert exact totals, belong in `component-tests/allocation-serial-tests/`. That Playwright project runs with one worker after `allocation-tests`, `events-tests` and `letter-list-tests`, which all send letters through the allocator. The other projects run together in parallel first. Playwright starts a dependent project only after every project in the earlier phase has finished, so keep the serial project short and don't add dependencies between the parallel projects without a reason. Use the old value returned by the setup write to undo only the test's change in `finally`, with a relative adjustment rather than an absolute value. Use the same allocation date for setup, assertions, and cleanup.
+- **Volume group dates are shared config.** Tests that change a volume group's `startDate` or `endDate` stay in `component-tests/allocation-tests/volume-group-dates.spec.ts`. That file uses `test.describe.configure({ mode: "default" })`, so its tests run one at a time in a single worker, alongside the other files.
+- **Supplier configuration is shared too.** Restore test changes in `finally` using the value replaced by the setup write. Conditional restores avoid silently overwriting a concurrent change; a conflict fails the test and needs investigation.
+- **The `supplier-allocator-dlq` queue is shared.** On `main` it also collects events from other teams' environments, so it can hold thousands of messages. `pollQueueForLetterEvent` checks up to 50 messages per round and puts non-matching ones straight back, so parallel specs don't hide each other's messages. It deletes only the message the test produced. SQS can't search, so a backlog of thousands of messages can still make these tests time out.
+- **Clean up letters you create.** A PENDING letter stays in the supplier's letter queue until its 7-day TTL and is returned by every later `GET /letters` call. Push each letter ID (or allocator `domainId`) you expect to become PENDING onto the spec's `testLetterIds`, which an `afterEach` passes to `releaseTestLetters`. It finds the letter by ID, waits up to 30 seconds for it to be created, and moves it from PENDING to ACCEPTED in the letters table, so the change stream removes it from the queue for whichever supplier it was allocated to. It never fails the test. Don't track letters that are expected to be rejected or sent to a DLQ: they never reach the queue, so the helper would wait the full 30 seconds.
+- **Allocation dates use Europe/London.** Use `getAllocationDate()` rather than `new Date().toISOString()`.
