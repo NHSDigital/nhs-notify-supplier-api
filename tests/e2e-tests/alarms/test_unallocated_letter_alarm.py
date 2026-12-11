@@ -41,6 +41,7 @@ sts = boto3.client("sts", region_name=AWS_REGION)
 
 
 def registered_cache_prefix(bucket: str) -> str:
+    """Return the S3 prefix (YYYY/MM/DD/HH/) for the most recent Glue partition."""
     pages = glue.get_paginator("get_partitions").paginate(
         DatabaseName=f"nhs-{ENV}-supapi-supplier",
         TableName=bucket.replace("-", "_"),
@@ -49,14 +50,14 @@ def registered_cache_prefix(bucket: str) -> str:
         partition for page in pages for partition in page.get("Partitions", [])
     ]
     assert partitions, f"No registered Glue partitions for {bucket}"
-    partition = max(partitions, key=lambda item: item["Values"])
-    values = partition["Values"]
+    newest_partition = max(partitions, key=lambda item: item["Values"])
+    values = newest_partition["Values"]
     assert len(values) == 4 and all(value.isdigit() for value in values), (
         f"Unexpected partition values for {bucket}: {values}"
     )
-    prefix = "/".join(values) + "/"
-    descriptor = partition["StorageDescriptor"]
-    assert descriptor["Location"] == f"s3://{bucket}/{prefix}", (
+    date_prefix = "/".join(values) + "/"
+    descriptor = newest_partition["StorageDescriptor"]
+    assert descriptor["Location"] == f"s3://{bucket}/{date_prefix}", (
         f"Unexpected partition location: {descriptor['Location']}"
     )
     assert (
@@ -64,7 +65,7 @@ def registered_cache_prefix(bucket: str) -> str:
         and descriptor["SerdeInfo"]["SerializationLibrary"]
         == "org.openx.data.jsonserde.JsonSerDe"
     ), f"Unsupported cache partition format for {bucket}: {descriptor}"
-    return prefix
+    return date_prefix
 
 
 def object_versions(bucket: str, key: str) -> list[dict[str, Any]]:
@@ -267,7 +268,6 @@ def metric_points(
         Statistics=["Sum", "SampleCount"],
     )["Datapoints"]
 
-
 @pytest.fixture(scope="module")
 def unallocated_test_batch() -> Iterator[dict[str, Any]]:
     actual_account = sts.get_caller_identity()["Account"]
@@ -280,63 +280,65 @@ def unallocated_test_batch() -> Iterator[dict[str, Any]]:
         assert s3.get_bucket_versioning(Bucket=bucket).get("Status") == "Enabled", (
             f"Versioning must be enabled for {bucket}"
         )
-    prefixes = {
-        bucket: registered_cache_prefix(bucket) for bucket in (SUB_BUCKET, PUB_BUCKET)
-    }
+
+    sub_date_prefix = registered_cache_prefix(SUB_BUCKET)
+    pub_date_prefix = registered_cache_prefix(PUB_BUCKET)
 
     run_id = uuid.uuid4().hex
     client_id = f"qa-e2e-unallocated-{run_id}"
     evaluation = datetime.now(UTC)
+    scenario_ages = {
+        "2h": 2,
+        "23h": 23,
+        "25h": 25,
+        "allocated": 25,
+    }
     campaigns = {
         scenario: f"qa-e2e-unallocated-{scenario}-{run_id}"
-        for scenario in ("2h", "23h", "25h", "allocated")
+        for scenario in scenario_ages
     }
-    objects = [
-        (
-            SUB_BUCKET,
-            f"{prefixes[SUB_BUCKET]}qa-e2e-unallocated-{scenario}-{run_id}.json",
-        )
-        for scenario in campaigns
-    ]
-    objects.append(
-        (
-            PUB_BUCKET,
-            f"{prefixes[PUB_BUCKET]}qa-e2e-unallocated-allocated-{run_id}.json",
-        )
-    )
-    for bucket, key in objects:
-        assert not object_versions(bucket, key), (
-            f"Test key already exists: {bucket}/{key}"
-        )
 
+    objects: list[tuple[str, str]] = []
     query_ids: set[str] = set()
     baseline: int | None = None
     seeded = False
+
+    def seed_event(bucket: str, key: str, scenario: str, age_hours: int) -> None:
+        nonlocal seeded
+        assert not object_versions(bucket, key), (
+            f"Test key already exists: {bucket}/{key}"
+        )
+        body = event_envelope(
+            scenario,
+            run_id,
+            client_id,
+            evaluation - timedelta(hours=age_hours),
+            bucket == PUB_BUCKET,
+        )
+        response = s3.put_object(
+            Bucket=bucket,
+            Key=key,
+            Body=(json.dumps(body) + "\n").encode(),
+            ContentType="application/json",
+        )
+        seeded = True
+        objects.append((bucket, key))
+        assert response.get("VersionId"), (
+            f"No version ID returned for {bucket}/{key}"
+        )
+        print(f"[E2E] seeded s3://{bucket}/{key}, version={response['VersionId']}")
+
     try:
         baseline, _, _, _ = run_sla_step_function(evaluation.isoformat(), query_ids)
-        for (bucket, key), scenario in zip(
-            objects, ("2h", "23h", "25h", "allocated", "allocated"), strict=True
-        ):
-            age = {"2h": 2, "23h": 23, "25h": 25, "allocated": 25}[scenario]
-            body = event_envelope(
-                scenario,
-                run_id,
-                client_id,
-                evaluation - timedelta(hours=age),
-                bucket == PUB_BUCKET,
-            )
-            seeded = True
-            response = s3.put_object(
-                Bucket=bucket,
-                Key=key,
-                Body=(json.dumps(body) + "\n").encode(),
-                ContentType="application/json",
-            )
-            assert response.get("VersionId"), (
-                f"No version ID returned for {bucket}/{key}"
-            )
-            print(f"[E2E] seeded s3://{bucket}/{key}, version={response['VersionId']}")
-        total, query_id, messages, rows = run_sla_step_function(
+
+        for scenario, age_hours in scenario_ages.items():
+            sub_key = f"{sub_date_prefix}qa-e2e-unallocated-{scenario}-{run_id}.json"
+            seed_event(SUB_BUCKET, sub_key, scenario, age_hours)
+
+        pub_key = f"{pub_date_prefix}qa-e2e-unallocated-allocated-{run_id}.json"
+        seed_event(PUB_BUCKET, pub_key, "allocated", scenario_ages["allocated"])
+
+        total, query_id, _, rows = run_sla_step_function(
             evaluation.isoformat(), query_ids
         )
         assert total == baseline + 1, (
@@ -408,7 +410,6 @@ def unallocated_test_batch() -> Iterator[dict[str, Any]]:
         except (AssertionError, BotoCoreError, ClientError, KeyError) as error:
             errors.append(f"Athena cleanup: {error}")
         assert not errors, f"E2E cleanup or verification failed: {errors}"
-
 
 @pytest.mark.parametrize(
     ("scenario", "expected_count"),
