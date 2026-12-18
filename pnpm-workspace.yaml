@@ -117,7 +117,7 @@ catalogs:
     "@openapitools/openapi-generator-cli": "^2.44.0"
     "@redocly/cli": "^2.87.0"
     "@stoplight/spectral-cli": "^6.17.1"
-    "@tsconfig/node22": "^22.0.7"
+    "@tsconfig/node22": "^22.0.8"
     "@types/aws-lambda": "^8.10.164"
     "@types/node": "^26.6.11"
     "@types/yargs": "^17.0.35"
