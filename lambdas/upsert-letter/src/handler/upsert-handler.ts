@@ -145,7 +145,8 @@ export function extractDimensionsFromLetterEvent(
   // Update type
   const changeEvent = letterEvent as LetterStatusChangeEvent;
   const groupId = changeEvent.data.groupId || "unknown";
-  const [clientId, campaignId, templateId] = groupId.split("-");
+  const separator = groupId.includes("#") ? "#" : "-";
+  const [clientId, campaignId, templateId] = groupId.split(separator);
   return {
     Supplier: changeEvent.data.supplierId || "unknown",
     Status: changeEvent.data.status,
