@@ -63,7 +63,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           .github/scripts/dispatch_internal_repo_workflow.sh \
-            --targetWorkflow "dispatch-contextual-tests-dynamic-env.yaml" \
+            --targetWorkflow "dispatch-contextual-tests-supplier-api.yaml" \
             --infraRepoName "nhs-notify-supplier-api" \
             --releaseVersion "${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}" \
             --targetEnvironment "$ENVIRONMENT" \
