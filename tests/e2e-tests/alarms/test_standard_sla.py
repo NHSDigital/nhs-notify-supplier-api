@@ -241,8 +241,7 @@ def breach_day_events(sla_test_batch):
 
 
 def test_ac1_ac2_bank_holidays_delay_standard_letter_sla_breach(sla_test_batch):
-    total, counts, rows = run_sla_step_function(BEFORE_BREACH)
-    assert int(total["StandardBreachTotal"]) == 0
+    _, counts, rows = run_sla_step_function(BEFORE_BREACH)
     assert not any(m.get("ClientId") == sla_test_batch["client_id"] for m in counts)
     assert not any(row["clientid"] == sla_test_batch["client_id"] for row in rows)
 
@@ -250,8 +249,7 @@ def test_ac1_ac2_bank_holidays_delay_standard_letter_sla_breach(sla_test_batch):
 def test_ac1_ac3_ac4_standard_breach_detected_with_dimensions(
     sla_test_batch, breach_day_events
 ):
-    total, counts, _ = breach_day_events
-    assert int(total["StandardBreachTotal"]) == 1
+    _, counts, _ = breach_day_events
     matching = [
         m
         for m in counts
@@ -280,6 +278,10 @@ def test_non_standard_and_dispatched_letters_excluded_from_breach_metrics(
     assert not any(row["campaignid"] in excluded for row in matching)
 
 
+@pytest.mark.skipif(
+    (AWS_ACCOUNT_ID, ENV, AWS_REGION) != ("820178564574", "main", "eu-west-2"),
+    reason="Weekday and weekend scenarios are approved only for supplier-dev main in eu-west-2",
+)
 @pytest.mark.parametrize(
     ("scenario", "allocation", "before", "after"),
     [

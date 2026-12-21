@@ -155,6 +155,11 @@ TEST_CMD := APIGEE_ACCESS_TOKEN="$(APIGEE_ACCESS_TOKEN)" \
 	api \
 	-m devtest
 
+# The SLA tests start shared state-machine executions and must not run in parallel.
+test-e2e-sla:
+	@cd tests/e2e-tests && \
+	PYTHONPATH=. poetry run pytest --disable-warnings -vv -n 0 alarms -m devtest
+
 .integration-test:
 	$(TEST_CMD) \
 	tests/api \
