@@ -4,7 +4,7 @@ import csv
 import sys
 from datetime import datetime, timedelta, timezone
 
-SUPPLIER1_ID = "synertec"
+SAME_DAY_SUPPLIER = "synertec"
 
 
 def count_value(value):
@@ -75,7 +75,7 @@ def main():
                         print("  Received count is zero or unavailable.")
 
                 if (
-                    supplier == SUPPLIER1_ID
+                    supplier == SAME_DAY_SUPPLIER
                     and allocated_day == one_day_ago
                 ):
                     print(
