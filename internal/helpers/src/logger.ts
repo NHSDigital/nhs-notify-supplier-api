@@ -16,29 +16,32 @@ export type LoggerOptions = {
 export function createLogger(options: LoggerOptions = {}): Logger {
   const { logLevel = "info", logReference } = options;
 
-  return pino({
-    level: logLevel,
-    redact: {
-      paths: ["logRef"],
-      remove: true,
-    },
-    mixin: (context) => {
-      const messageLogReference =
-        "logRef" in context && typeof context.logRef === "string"
-          ? context.logRef
-          : undefined;
-
-      if (logReference && messageLogReference) {
-        return { log_reference: `${logReference} - ${messageLogReference}` };
-      }
-
-      return logReference ? { log_reference: logReference } : {};
-    },
-    formatters: {
-      level: (label) => {
-        return { level: label.toUpperCase() };
+  return pino(
+    {
+      level: logLevel,
+      redact: {
+        paths: ["logRef"],
+        remove: true,
       },
+      mixin: (context) => {
+        const messageLogReference =
+          "logRef" in context && typeof context.logRef === "string"
+            ? context.logRef
+            : undefined;
+
+        if (logReference && messageLogReference) {
+          return { log_reference: `${logReference} - ${messageLogReference}` };
+        }
+
+        return logReference ? { log_reference: logReference } : {};
+      },
+      formatters: {
+        level: (label) => {
+          return { level: label.toUpperCase() };
+        },
+      },
+      timestamp: () => `,"timestamp":"${new Date(Date.now()).toISOString()}"`,
     },
-    timestamp: () => `,"timestamp":"${new Date(Date.now()).toISOString()}"`,
-  });
+    pino.destination({ sync: true }),
+  );
 }
