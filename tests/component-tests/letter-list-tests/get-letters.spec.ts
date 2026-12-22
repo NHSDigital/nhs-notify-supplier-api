@@ -1,82 +1,85 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   createHeaderWithNoCorrelationId,
   createInvalidRequestHeaders,
   createValidRequestHeaders,
 } from "../../constants/request-headers";
-import getRestApiGatewayBaseUrl from "../../helpers/aws-gateway-helper";
 import {
   getLettersWithRetry,
   isErrorResponse,
   isGetLettersResponse,
 } from "../../helpers/generate-fetch-test-data";
 import { SUPPLIER_LETTERS } from "../../constants/api-constants";
-
-let baseUrl: string;
-
-test.beforeAll(async () => {
-  baseUrl = await getRestApiGatewayBaseUrl();
-});
+import { test } from "../../helpers/letter-list-fixture";
+import { GetLetterResponseSchema } from "../../../lambdas/api-handler/src/contracts/letters";
 
 test.describe("API Gateway Tests To Get List Of Pending Letters", () => {
-  test("GET /letters should return 200 and list items", async ({ request }) => {
-    const headers = createValidRequestHeaders();
+  test("GET /letters returns the seeded letters with their hashes", async ({
+    apiGatewayBaseUrl,
+    letterQueue,
+    request,
+  }) => {
+    const first = await letterQueue.seedLetter();
+    const second = await letterQueue.seedLetter();
     const { responseBody, statusCode } = await getLettersWithRetry(
       request,
-      baseUrl,
-      headers,
-      {
-        lettersLimit: "2",
-      },
+      apiGatewayBaseUrl,
+      letterQueue.headers,
+      { lettersLimit: "2", waitForVisibilityTimeout: false },
     );
 
     expect(statusCode).toBe(200);
     if (!isGetLettersResponse(responseBody)) {
       throw new Error("Expected GetLettersResponse body for 200 status");
     }
-    expect(responseBody.data.length).toBeGreaterThanOrEqual(1);
-
-    for (const letter of responseBody.data) {
-      expect(letter.attributes.sha256Hash).toBeDefined();
-      expect(letter.attributes.sha256Hash).not.toBeNull();
-    }
+    expect(responseBody.data).toHaveLength(2);
+    expect(
+      responseBody.data.map(({ attributes, id }) => ({
+        id,
+        sha256Hash: attributes.sha256Hash,
+      })),
+    ).toEqual(expect.arrayContaining([first, second]));
   });
 
-  test("GET /letters and GET /letter{id} sha256 match", async ({ request }) => {
-    const headers = createValidRequestHeaders();
+  test("GET /letters and GET /letters/{id} return the same hash", async ({
+    apiGatewayBaseUrl,
+    letterQueue,
+    request,
+  }) => {
+    const { id, sha256Hash } = await letterQueue.seedLetter();
     const { responseBody, statusCode } = await getLettersWithRetry(
       request,
-      baseUrl,
-      headers,
-      {
-        lettersLimit: "2",
-      },
+      apiGatewayBaseUrl,
+      letterQueue.headers,
+      { lettersLimit: "1", waitForVisibilityTimeout: false },
     );
 
     expect(statusCode).toBe(200);
     if (!isGetLettersResponse(responseBody)) {
       throw new Error("Expected GetLettersResponse body for 200 status");
     }
-    expect(responseBody.data.length).toBeGreaterThanOrEqual(1);
-    const getLettersSha = responseBody.data[0].attributes.sha256Hash;
+    expect(responseBody.data).toMatchObject([
+      { id, attributes: { sha256Hash } },
+    ]);
     const response = await request.get(
-      `${baseUrl}/${SUPPLIER_LETTERS}/${responseBody.data[0].id}`,
-      {
-        headers,
-      },
+      `${apiGatewayBaseUrl}/${SUPPLIER_LETTERS}/${id}`,
+      { headers: letterQueue.headers },
     );
-    const letterResponseBody = await response.json();
     expect(response.status()).toBe(200);
-    expect(letterResponseBody.data.attributes.sha256Hash).toBe(getLettersSha);
+    const letterResponseBody = GetLetterResponseSchema.parse(
+      await response.json(),
+    );
+    expect(letterResponseBody.data.attributes.sha256Hash).toBe(sha256Hash);
   });
 
   test("GET /letters with invalid authentication should return 403", async ({
+    apiGatewayBaseUrl,
     request,
   }) => {
     const headers = createInvalidRequestHeaders();
     const { responseBody, statusCode } = await getLettersWithRetry(
       request,
-      baseUrl,
+      apiGatewayBaseUrl,
       headers,
       {
         waitForVisibilityTimeout: false,
@@ -90,12 +93,13 @@ test.describe("API Gateway Tests To Get List Of Pending Letters", () => {
   });
 
   test("GET /letters with empty correlationId should return 500", async ({
+    apiGatewayBaseUrl,
     request,
   }) => {
     const headers = createHeaderWithNoCorrelationId();
     const { responseBody, statusCode } = await getLettersWithRetry(
       request,
-      baseUrl,
+      apiGatewayBaseUrl,
       headers,
       {
         waitForVisibilityTimeout: false,
@@ -110,12 +114,13 @@ test.describe("API Gateway Tests To Get List Of Pending Letters", () => {
   });
 
   test("GET /letters with invalid query param return 400", async ({
+    apiGatewayBaseUrl,
     request,
   }) => {
     const headers = createValidRequestHeaders();
     const { responseBody, statusCode } = await getLettersWithRetry(
       request,
-      baseUrl,
+      apiGatewayBaseUrl,
       headers,
       {
         lettersLimit: "?",

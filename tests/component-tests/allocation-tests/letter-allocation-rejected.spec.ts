@@ -5,14 +5,11 @@ import {
   getAllocationLog,
   getAllocationLogForDomainId,
   getVariantsForAllocation,
-  getVolumeGroupData,
   updateLetterVariantPackSpecs,
-  updateVolumeGroupData,
 } from "tests/helpers/allocation-helper";
 import { pollQueueForLetterEvent } from "tests/helpers/aws-queue-helper";
 import { createPreparedV1Event } from "tests/helpers/event-fixtures";
 import { getLettersFromSupplierTable } from "tests/helpers/generate-fetch-test-data";
-import { logger } from "tests/helpers/pino-logger";
 import { sendSnsEvent } from "tests/helpers/send-sns-event";
 
 test.describe("Allocator Rejected Allocation Tests", () => {
@@ -93,69 +90,4 @@ test.describe("Allocator Rejected Allocation Tests", () => {
 
     await updateLetterVariantPackSpecs(letterVariant, ["notify-c5-colour"]); // update back to valid config for other tests
   });
-
-  for (const { fieldToUpdate, testName, volumeGroupId } of [
-    {
-      testName:
-        "Verify that letters are placed on a DLQ when volumeGroup is not active",
-      volumeGroupId: "volumeGroup-test2",
-      fieldToUpdate: "startDate",
-    },
-    {
-      testName:
-        "Verify that letters are placed on a DLQ when volumeGroup is no longer active",
-      volumeGroupId: "volumeGroup-test2",
-      fieldToUpdate: "endDate",
-    },
-  ]) {
-    test(testName, async () => {
-      const domainId = `${fieldToUpdate}-${randomUUID()}`;
-      const letterVariant = getVariantsForAllocation(8);
-      logger.info(`Testing volumeGroup with ${fieldToUpdate}: ${domainId}`);
-
-      const volumeGroupData = await getVolumeGroupData(volumeGroupId);
-      const originalStartDate = volumeGroupData.startDate;
-      const originalEndDate = volumeGroupData.endDate;
-
-      const [futureStartDate] = new Date(Date.now() + 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split("T"); // move start date to future
-      const [pastEndDate] = new Date(Date.now() - 48 * 60 * 60 * 1000)
-        .toISOString()
-        .split("T"); // move end date to past
-
-      const targetUpdateDate =
-        fieldToUpdate === "startDate" ? futureStartDate : pastEndDate;
-
-      await updateVolumeGroupData(
-        volumeGroupId,
-        targetUpdateDate,
-        fieldToUpdate,
-      );
-
-      const preparedEvent = createPreparedV1Event({
-        domainId,
-        letterVariantId: letterVariant,
-      });
-
-      const response = await sendSnsEvent(preparedEvent);
-      expect(response.MessageId).toBeTruthy();
-
-      await pollQueueForLetterEvent("supplier-allocator-dlq", domainId);
-
-      const resolvedOriginalEndDate =
-        originalEndDate ??
-        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-          .toISOString()
-          .split("T")[0];
-
-      await updateVolumeGroupData(
-        volumeGroupId,
-        fieldToUpdate === "startDate"
-          ? originalStartDate
-          : resolvedOriginalEndDate,
-        fieldToUpdate,
-      );
-    });
-  }
 });

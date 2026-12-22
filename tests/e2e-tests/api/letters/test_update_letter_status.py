@@ -5,17 +5,17 @@ import pytest
 from lib.fixtures import *  # NOSONAR
 from lib.constants import LETTERS_ENDPOINT
 from lib.generators import Generators
-from lib.letters import get_pending_letter_ids
+from lib.letters import pending_letter_ids
 from lib.errorhandler import ErrorHandler
 
 @pytest.mark.test
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_202_with_valid_headers(url, authentication_secret):
+def test_202_with_valid_headers(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
     letter_id = ids[0]
 
     data = Generators.generate_valid_message_body("ACCEPTED", letter_id)
@@ -34,10 +34,10 @@ def test_202_with_valid_headers(url, authentication_secret):
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_202_with_rejected_status(url, authentication_secret):
+def test_202_with_rejected_status(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
     letter_id = ids[0]
 
     data = Generators.generate_valid_message_rejected("REJECTED", letter_id)
@@ -56,10 +56,10 @@ def test_202_with_rejected_status(url, authentication_secret):
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_400_with_invalid_status(url, authentication_secret):
+def test_400_with_invalid_status(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
     letter_id = ids[0]
 
     data = Generators.generate_valid_message_body("", letter_id)
@@ -78,10 +78,10 @@ def test_400_with_invalid_status(url, authentication_secret):
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_400_id_mismatch_with_request(url, authentication_secret):
+def test_400_id_mismatch_with_request(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
     letter_id = ids[0]
 
     data = Generators.generate_valid_message_body("ACCEPTED", "letter1")

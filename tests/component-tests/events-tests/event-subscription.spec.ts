@@ -6,6 +6,7 @@ import {
   createPendingAllocatedEvent,
   createPreparedV1Event,
 } from "tests/helpers/event-fixtures";
+import { AllocatedLetterSchema } from "nhs-notify-supplier-api-upsert-letter/src/handler/schemas";
 import { randomUUID } from "node:crypto";
 import { logger } from "tests/helpers/pino-logger";
 import { createValidRequestHeaders } from "tests/constants/request-headers";
@@ -18,13 +19,17 @@ import {
 } from "tests/helpers/aws-cloudwatch-helper";
 import { supplierDataSetup } from "tests/helpers/suppliers-setup-helper";
 import { pollForLetterStatus } from "tests/helpers/poll-for-letters-helper";
+import { releaseTestLetters } from "tests/helpers/letter-cleanup-helper";
 import { getVariantsForAllocation } from "tests/helpers/allocation-helper";
 
 let baseUrl: string;
+const testLetterIds: string[] = [];
 
 test.beforeAll(async () => {
   baseUrl = await getRestApiGatewayBaseUrl();
 });
+
+test.afterEach(() => releaseTestLetters(testLetterIds.splice(0)));
 
 test.describe("Event Subscription SNS Tests", () => {
   test.setTimeout(180_000); // 3 minutes for long running polling
@@ -32,6 +37,7 @@ test.describe("Event Subscription SNS Tests", () => {
     request,
   }) => {
     const domainId = randomUUID();
+    testLetterIds.push(domainId);
     logger.info(`Testing event subscription with domainId: ${domainId}`);
     const preparedEvent = createPreparedV1Event({ domainId });
     const response = await sendSnsEvent(preparedEvent);
@@ -68,6 +74,36 @@ test.describe("Event Subscription SNS Tests", () => {
     expect(letterStatus).toBe("PENDING");
   });
 
+  const priorityVariants = [
+    ["client3-abnormal-results", 9],
+    ["client3-abnormal-results-braille", 10],
+    ["client3-invites", 10],
+    ["client3-invites-braille", 10],
+  ] as const;
+  function testVariantPriority(letterVariantId: string, priority: number) {
+    test(`allocates ${letterVariantId} with priority ${priority}`, async ({
+      request,
+    }) => {
+      const domainId = randomUUID();
+      testLetterIds.push(domainId);
+      const event = createPreparedV1Event({ domainId, letterVariantId });
+      const response = await sendSnsEvent(event);
+      expect(response.MessageId).toBeTruthy();
+
+      const message = await pollSupplierAllocatorLogForResolvedSpec(domainId);
+      const { allocationDetails } = AllocatedLetterSchema.parse(
+        JSON.parse(message).msg,
+      );
+      const { supplierId } = allocationDetails.supplierSpec;
+      await supplierDataSetup(supplierId);
+      await pollForLetterStatus(request, supplierId, domainId, baseUrl);
+      expect(allocationDetails.supplierSpec.priority).toBe(priority);
+    });
+  }
+  for (const [letterVariantId, priority] of priorityVariants) {
+    testVariantPriority(letterVariantId, priority);
+  }
+
   test("Verify that the publish event with 'CANCELLED' status throws error", async ({
     request,
   }) => {
@@ -100,6 +136,7 @@ test.describe("Event Subscription SNS Tests", () => {
   // eslint-disable-next-line sonarjs/assertions-in-tests
   test("Verify that an error is logged for duplicates sent on the sqs queue", async () => {
     const domainId = randomUUID();
+    testLetterIds.push(domainId);
     logger.info(`Testing event subscription with domainId: ${domainId}`);
     const pendingEvent = createPendingAllocatedEvent({ domainId });
     await sendSqsEvent(JSON.stringify(pendingEvent));
