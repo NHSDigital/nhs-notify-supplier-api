@@ -87,18 +87,18 @@ test.describe("Volume Group Date Tests", () => {
     }
   });
 
-  for (const { fieldToUpdate, targetDate, testName } of [
+  for (const { fieldToUpdate, dateOffsetMs, testName } of [
     {
       testName:
         "Verify that letters are placed on a DLQ when volumeGroup is not active",
       fieldToUpdate: "startDate",
-      targetDate: isoDate(dayInMs), // move start date to future
+      dateOffsetMs: dayInMs, // move start date to future
     },
     {
       testName:
         "Verify that letters are placed on a DLQ when volumeGroup is no longer active",
       fieldToUpdate: "endDate",
-      targetDate: isoDate(-2 * dayInMs), // move end date to past
+      dateOffsetMs: -2 * dayInMs, // move end date to past
     },
   ]) {
     test(testName, async () => {
@@ -108,6 +108,7 @@ test.describe("Volume Group Date Tests", () => {
         await getLetterVariantConfigFromDb(letterVariant);
       logger.info(`Testing volumeGroup with ${fieldToUpdate}: ${domainId}`);
 
+      const targetDate = isoDate(dateOffsetMs);
       const originalDate = await updateVolumeGroupData(
         volumeGroupId,
         targetDate,
