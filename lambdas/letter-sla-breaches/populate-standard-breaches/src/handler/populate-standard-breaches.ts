@@ -75,7 +75,10 @@ export default function createHandler(deps: Deps) {
           unit: Unit.Count,
         },
       );
-      deps.logger.info({ ...emfObject, logRef: LogRefs.BREACH_COUNT_METRIC });
+      deps.logger.info({
+        ...emfObject,
+        logRef: LogRefs.BREACH_COUNT_METRIC.code,
+      });
     }
   };
 }
