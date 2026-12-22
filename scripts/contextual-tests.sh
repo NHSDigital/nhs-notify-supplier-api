@@ -7,7 +7,7 @@ set -euo pipefail
 : "${TARGET_ACCOUNT_GROUP:?TARGET_ACCOUNT_GROUP is required}"
 
 case "$TEST_TYPE" in
-  component|sandbox|e2e) ;;
+  component|sandbox|e2e|component-then-e2e) ;;
   *) echo "Invalid test type: $TEST_TYPE" >&2; exit 1 ;;
 esac
 
@@ -18,11 +18,16 @@ case "$TARGET_ENVIRONMENT" in
   *) pr_number="$TARGET_ENVIRONMENT" ;;
 esac
 
+run_e2e=true
 if [[ "$TEST_TYPE" != component && -n "$pr_number" ]]; then
   labels=$(gh pr view "$pr_number" --repo NHSDigital/nhs-notify-supplier-api --json labels --jq '.labels[].name')
   if ! grep -Fxq 'deploy-proxy' <<< "$labels"; then
-    echo "Skipping $TEST_TYPE tests: PR #$pr_number does not have the deploy-proxy label"
-    exit 0
+    if [[ "$TEST_TYPE" != component-then-e2e ]]; then
+      echo "Skipping $TEST_TYPE tests: PR #$pr_number does not have the deploy-proxy label"
+      exit 0
+    fi
+    echo "Skipping e2e tests: PR #$pr_number does not have the deploy-proxy label"
+    run_e2e=false
   fi
 fi
 
@@ -34,7 +39,14 @@ if [[ "$TEST_TYPE" == sandbox ]]; then
   fi
 fi
 
-if [[ "$TEST_TYPE" != e2e ]]; then
+# component-then-e2e runs both suites in this job, one after the other, because they share
+# supplier1 state in the same environment. e2e still runs if component fails, so both results
+# are reported, and the script fails if either suite failed.
+component_status=0
+if [[ "$TEST_TYPE" == component-then-e2e ]]; then
+  make test-component || component_status=$?
+  [[ "$run_e2e" == true ]] || exit "$component_status"
+elif [[ "$TEST_TYPE" != e2e ]]; then
   make "test-$TEST_TYPE"
   exit
 fi
@@ -74,3 +86,4 @@ export STATUS_ENDPOINT_API_KEY="$DEV_E2E_KEYS_APIM_STATUS"
 export NON_PROD_PRIVATE_KEY="$private_key"
 export PR_NUMBER="$pr_number"
 make .internal-dev-test
+exit "$component_status"
