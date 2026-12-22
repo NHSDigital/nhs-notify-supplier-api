@@ -1,3 +1,4 @@
+import re
 from unittest.mock import Mock
 
 import pytest
@@ -43,5 +44,9 @@ def test_cleanup_conditional_update_continues_after_errors(monkeypatch, caplog):
     assert update["Key"] == {"id": "pending", "supplierId": "supplier1"}
     assert update["ConditionExpression"] == "#status = :pending"
     assert update["ExpressionAttributeValues"][":supplier_status"] == "supplier1#ACCEPTED"
+    assert re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z",
+        update["ExpressionAttributeValues"][":updated_at"],
+    )
     assert "could not release letter failed" in caplog.text
     assert "could not release letter changed" not in caplog.text
