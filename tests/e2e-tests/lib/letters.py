@@ -38,7 +38,11 @@ def release_test_letters(letter_ids: list[str]) -> None:
                         ":accepted": "ACCEPTED",
                         ":pending": "PENDING",
                         ":supplier_status": f"{SUPPLIER}#ACCEPTED",
-                        ":updated_at": datetime.now(timezone.utc).isoformat(),
+                        ":updated_at": (
+                            datetime.now(timezone.utc)
+                            .isoformat(timespec="milliseconds")
+                            .replace("+00:00", "Z")
+                        ),
                     },
                 )
             except ClientError as error:
