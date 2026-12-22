@@ -87,7 +87,7 @@ test.describe("Volume Group Date Tests", () => {
     }
   });
 
-  for (const { fieldToUpdate, dateOffsetMs, testName } of [
+  for (const { dateOffsetMs, fieldToUpdate, testName } of [
     {
       testName:
         "Verify that letters are placed on a DLQ when volumeGroup is not active",
