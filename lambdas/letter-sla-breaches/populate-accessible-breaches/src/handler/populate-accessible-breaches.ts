@@ -15,10 +15,10 @@ export default function createHandler(deps: Deps) {
 
     const sql = buildAccessibleBreachesQuery(
       deps.env.EVENT_CACHE_TABLE_NAME,
+      deps.env.SUBSCRIPTION_TABLE_NAME,
       deps.env.LETTER_VARIANTS_TABLE_NAME,
       now,
       deps.env.ACCESSIBLE_SLA_DAYS,
-      deps.env.DAYS_TO_LOOK_BACK,
     );
 
     const rows = await runAthenaQuery(deps, sql);

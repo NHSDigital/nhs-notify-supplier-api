@@ -1,56 +1,53 @@
-import {
-  type AthenaQuery,
-  buildAthenaDatePredicate,
-} from "@internal/letter-sla-breaches-common";
-import { addDays, startOfDay } from "date-fns";
-import { TZDate } from "@date-fns/tz";
+import { type AthenaQuery } from "@internal/letter-sla-breaches-common";
 
 export default function buildAccessibleBreachesQuery(
   eventsTableName: string,
+  subscriptionTableName: string,
   letterVariantsTableName: string,
   now: Date,
   slaCalendarDays: number,
-  daysToLookBack: number,
 ): AthenaQuery {
-  const nowEuropeLondon = new TZDate(now, "Europe/London");
-  const slaCutOff = startOfDay(
-    addDays(startOfDay(nowEuropeLondon), -slaCalendarDays),
+  const slaCutOff = new Date(
+    now.getTime() - slaCalendarDays * 24 * 60 * 60 * 1000,
   );
+  const nowIso = now.toISOString();
 
   return {
     queryString: `WITH parameters AS (
-    SELECT from_iso8601_timestamp(?) AS sla_cutoff
+    SELECT from_iso8601_timestamp(?) AS sla_cutoff, from_iso8601_timestamp(?) AS evaluation_time
 ),
-accessible_pack_specs AS (
-    SELECT DISTINCT spec_id
-    FROM ${letterVariantsTableName}
-    CROSS JOIN UNNEST(CAST(packspecificationids AS ARRAY(VARCHAR))) AS t(spec_id)
-    WHERE volumegroupid = 'accessible'
+accessible_letters AS (
+    SELECT DISTINCT json_extract_scalar(message, '$.data.domainId') AS domainid
+    FROM ${subscriptionTableName}
+    WHERE json_extract_scalar(message, '$.type') LIKE 'uk.nhs.notify.letter-rendering.letter-request.prepared.%'
+    AND json_extract_scalar(message, '$.data.letterVariantId') IN (
+        SELECT id FROM ${letterVariantsTableName} WHERE volumegroupid = 'accessible'
+    )
 ),
-recent_letter_events AS (
+letter_events AS (
     SELECT domainid, supplierid, specificationid, status, campaignid, clientid, from_iso8601_timestamp(time) AS event_time
     FROM ${eventsTableName}
-    WHERE ${buildAthenaDatePredicate(now, daysToLookBack)}
+    WHERE __year <= '${nowIso.slice(0, 4)}'
+    AND from_iso8601_timestamp(time) <= (SELECT evaluation_time FROM parameters)
 ),
 allocated_letters AS (
     SELECT domainid, supplierid, specificationid, campaignid, clientid
-    FROM recent_letter_events
+    FROM letter_events
     WHERE status = 'PENDING'
-    AND specificationid IN (SELECT spec_id FROM accessible_pack_specs)
+    AND domainid IN (SELECT domainid FROM accessible_letters)
     GROUP BY domainid, supplierid, specificationid, campaignid, clientid
     HAVING min(event_time) < (SELECT sla_cutoff FROM parameters)
 ),
 completed_letters AS (
     SELECT domainid
-    FROM recent_letter_events
+    FROM letter_events
     WHERE status IN ('REJECTED', 'FAILED', 'CANCELLED', 'FORWARDED', 'DISPATCHED', 'RETURNED', 'DELIVERED')
-    AND specificationid IN (SELECT spec_id FROM accessible_pack_specs)
     GROUP BY domainid
 )
 SELECT supplierid, campaignid, clientid, count(*) AS breach_count
-FROM allocated_letters
-WHERE domainid NOT IN (SELECT domainid FROM completed_letters)
+FROM allocated_letters allocated
+WHERE NOT EXISTS (SELECT 1 FROM completed_letters completed WHERE completed.domainid = allocated.domainid)
 GROUP BY supplierid, campaignid, clientid`,
-    executionParameters: [slaCutOff.toISOString()],
+    executionParameters: [slaCutOff.toISOString(), nowIso],
   };
 }

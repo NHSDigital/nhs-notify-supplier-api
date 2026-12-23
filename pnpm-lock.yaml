@@ -741,6 +741,37 @@ importers:
         specifier: catalog:app
         version: 10.4.0
 
+  lambdas/letter-sla-breaches/populate-accessible-breaches:
+    dependencies:
+      '@aws-sdk/client-athena':
+        specifier: catalog:aws
+        version: 3.1161.0
+      '@date-fns/tz':
+        specifier: catalog:app
+        version: 1.5.0
+      '@internal/helpers':
+        specifier: workspace:*
+        version: link:../../../internal/helpers
+      '@internal/letter-sla-breaches-common':
+        specifier: workspace:*
+        version: link:../common
+      aws-embedded-metrics:
+        specifier: catalog:aws
+        version: 4.2.1
+      date-fns:
+        specifier: catalog:app
+        version: 4.4.0
+      pino:
+        specifier: catalog:app
+        version: 10.4.0
+      zod:
+        specifier: catalog:app
+        version: 4.6.7
+    devDependencies:
+      '@internal/sql-test-helpers':
+        specifier: workspace:*
+        version: link:../../../internal/sql-test-helpers
+
   lambdas/letter-sla-breaches/populate-sameday-breaches:
     dependencies:
       '@aws-sdk/client-athena':
