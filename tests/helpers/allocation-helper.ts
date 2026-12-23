@@ -6,6 +6,7 @@ import {
   PutCommand,
   QueryCommand,
   UpdateCommand,
+  type UpdateCommandOutput,
 } from "@aws-sdk/lib-dynamodb";
 import { logger } from "tests/helpers/pino-logger";
 import { envName } from "tests/constants/api-constants";
@@ -146,7 +147,19 @@ const getSupplierQuotasTableName = (): string =>
   process.env.SUPPLIER_QUOTAS_TABLE_NAME ??
   `nhs-${envName}-supapi-supplier-quotas`;
 
-const getAllocationDate = (): string => new Date().toISOString().slice(0, 10);
+// Must match the supplier allocator, which keys daily allocations by the Europe/London date
+export const getAllocationDate = (): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(
+    new Date(),
+  );
+
+function isConditionalCheckFailed(error: unknown): boolean {
+  return (
+    error instanceof Error && error.name === "ConditionalCheckFailedException"
+  );
+}
+
+class AllocationNotFoundError extends Error {}
 
 export async function getAllocationLogForDomainId(
   domainId: string,
@@ -247,6 +260,7 @@ export async function getLetterDailyAllocationFromDb(
   const { Item } = await docClient.send(
     new GetCommand({
       TableName: getSupplierQuotasTableName(),
+      ConsistentRead: true,
       Key: {
         pk: "ENTITY#daily-allocation",
         sk: `ID#${allocationDate}`,
@@ -255,8 +269,8 @@ export async function getLetterDailyAllocationFromDb(
   );
 
   if (!Item) {
-    throw new Error(
-      `Letter daily allocation was not found in supplier config table for date ${allocationDate}`,
+    throw new AllocationNotFoundError(
+      `Letter daily allocation was not found in supplier quotas table for date ${allocationDate}`,
     );
   }
 
@@ -269,6 +283,7 @@ export async function getOverallAllocationFromDb(
   const { Item } = await docClient.send(
     new GetCommand({
       TableName: getSupplierQuotasTableName(),
+      ConsistentRead: true,
       Key: {
         pk: "ENTITY#overall-allocation",
         sk: `ID#${volumeGroupId}`,
@@ -277,8 +292,8 @@ export async function getOverallAllocationFromDb(
   );
 
   if (!Item) {
-    throw new Error(
-      `Overall allocation was not found in supplier config table for volume group ${volumeGroupId}`,
+    throw new AllocationNotFoundError(
+      `Overall allocation was not found in supplier quotas table for volume group ${volumeGroupId}`,
     );
   }
 
@@ -353,8 +368,22 @@ export async function getOrSeedLetterDailyAllocationFromDb(
 ): Promise<DailyAllocationConfig> {
   try {
     return await getLetterDailyAllocationFromDb(allocationDate);
-  } catch {
-    return seedLetterDailyAllocation(defaultAllocations, allocationDate);
+  } catch (readError) {
+    if (!(readError instanceof AllocationNotFoundError)) {
+      throw readError;
+    }
+    try {
+      return await seedLetterDailyAllocation(
+        defaultAllocations,
+        allocationDate,
+      );
+    } catch (error) {
+      // Another test or the allocator created the row between our read and write
+      if (isConditionalCheckFailed(error)) {
+        return getLetterDailyAllocationFromDb(allocationDate);
+      }
+      throw error;
+    }
   }
 }
 
@@ -364,8 +393,19 @@ export async function getOrSeedOverallAllocationFromDb(
 ): Promise<OverallAllocationConfig> {
   try {
     return await getOverallAllocationFromDb(volumeGroupId);
-  } catch {
-    return seedOverallAllocation(defaultAllocations, volumeGroupId);
+  } catch (readError) {
+    if (!(readError instanceof AllocationNotFoundError)) {
+      throw readError;
+    }
+    try {
+      return await seedOverallAllocation(defaultAllocations, volumeGroupId);
+    } catch (error) {
+      // Another test or the allocator created the row between our read and write
+      if (isConditionalCheckFailed(error)) {
+        return getOverallAllocationFromDb(volumeGroupId);
+      }
+      throw error;
+    }
   }
 }
 
@@ -373,7 +413,7 @@ export async function updateSupplierDailyAllocation(
   supplierId: string,
   allocation: number,
   allocationDate: string = getAllocationDate(),
-): Promise<void> {
+): Promise<number> {
   const now = new Date().toISOString();
 
   const key = {
@@ -381,10 +421,11 @@ export async function updateSupplierDailyAllocation(
     sk: `ID#${allocationDate}`,
   };
 
-  await docClient.send(
+  const { Attributes } = await docClient.send(
     new UpdateCommand({
       TableName: getSupplierQuotasTableName(),
       Key: key,
+      ReturnValues: "UPDATED_OLD",
       UpdateExpression: `
         SET
           allocations.#supplierId = :allocation,
@@ -405,13 +446,74 @@ export async function updateSupplierDailyAllocation(
       },
     }),
   );
+  return getPreviousSupplierAllocation(Attributes, supplierId);
+}
+
+function getPreviousSupplierAllocation(
+  attributes: UpdateCommandOutput["Attributes"],
+  supplierId: string,
+): number {
+  const { [supplierId]: previous = 0 } = (attributes?.allocations ??
+    {}) as Partial<Record<string, number>>;
+  return previous;
+}
+
+async function adjustSupplierAllocation(
+  pk: string,
+  rowId: string,
+  supplierId: string,
+  delta: number,
+): Promise<void> {
+  await docClient.send(
+    new UpdateCommand({
+      TableName: getSupplierQuotasTableName(),
+      Key: {
+        pk,
+        sk: `ID#${rowId}`,
+      },
+      UpdateExpression:
+        "SET allocations.#supplierId = if_not_exists(allocations.#supplierId, :zero) + :delta, updatedAt = :now",
+      ExpressionAttributeNames: { "#supplierId": supplierId },
+      ExpressionAttributeValues: {
+        ":delta": delta,
+        ":zero": 0,
+        ":now": new Date().toISOString(),
+      },
+    }),
+  );
+}
+
+export async function adjustSupplierDailyAllocation(
+  supplierId: string,
+  delta: number,
+  allocationDate: string = getAllocationDate(),
+): Promise<void> {
+  await adjustSupplierAllocation(
+    "ENTITY#daily-allocation",
+    allocationDate,
+    supplierId,
+    delta,
+  );
+}
+
+export async function adjustSupplierOverallAllocation(
+  supplierId: string,
+  delta: number,
+  volumeGroupId: string,
+): Promise<void> {
+  await adjustSupplierAllocation(
+    "ENTITY#overall-allocation",
+    volumeGroupId,
+    supplierId,
+    delta,
+  );
 }
 
 export async function updateSupplierOverallAllocation(
   supplierId: string,
   allocation: number,
   volumeGroupId: string,
-): Promise<void> {
+): Promise<number> {
   const now = new Date().toISOString();
 
   const key = {
@@ -419,10 +521,11 @@ export async function updateSupplierOverallAllocation(
     sk: `ID#${volumeGroupId}`,
   };
 
-  await docClient.send(
+  const { Attributes } = await docClient.send(
     new UpdateCommand({
       TableName: getSupplierQuotasTableName(),
       Key: key,
+      ReturnValues: "UPDATED_OLD",
       UpdateExpression: `
         SET
           allocations.#supplierId = :allocation,
@@ -442,67 +545,63 @@ export async function updateSupplierOverallAllocation(
       },
     }),
   );
+  return getPreviousSupplierAllocation(Attributes, supplierId);
 }
 
 export async function updateVolumeGroupData(
   volumeGroupId: string,
-  targetDate: string,
+  targetDate: string | undefined,
   fieldName: string,
-) {
+  expectedDate?: string,
+): Promise<string | undefined> {
+  if (fieldName !== "startDate" && fieldName !== "endDate") {
+    throw new Error(`Unsupported volume group date field: ${fieldName}`);
+  }
   const key = {
     pk: "ENTITY#volume-group",
     sk: `ID#${volumeGroupId}`,
   };
 
-  await docClient.send(
+  const { Attributes } = await docClient.send(
     new UpdateCommand({
       TableName: getSupplierConfigTableName(),
       Key: key,
       UpdateExpression:
-        fieldName === "endDate"
-          ? "SET endDate = :targetDate, updatedAt = :updatedAt"
-          : "SET startDate = :targetDate, updatedAt = :updatedAt",
+        targetDate === undefined
+          ? "SET updatedAt = :updatedAt REMOVE #field"
+          : "SET #field = :targetDate, updatedAt = :updatedAt",
+      ExpressionAttributeNames: { "#field": fieldName },
       ExpressionAttributeValues: {
-        ":targetDate": targetDate,
-        ":updatedAt": targetDate,
+        ...(targetDate === undefined ? {} : { ":targetDate": targetDate }),
+        ...(expectedDate === undefined ? {} : { ":expected": expectedDate }),
+        ":dateType": "S",
+        ":updatedAt": new Date().toISOString(),
       },
-      ConditionExpression: "attribute_exists(pk) AND attribute_exists(sk)",
+      ConditionExpression: `attribute_exists(pk) AND attribute_exists(sk) AND (attribute_not_exists(#field) OR attribute_type(#field, :dateType))${expectedDate === undefined ? "" : " AND #field = :expected"}`,
+      ReturnValues: "ALL_OLD",
     }),
   );
-}
-
-export async function getVolumeGroupData(volumeGroupId: string): Promise<any> {
-  const { Item } = await docClient.send(
-    new GetCommand({
-      TableName: getSupplierConfigTableName(),
-      Key: {
-        pk: "ENTITY#volume-group",
-        sk: `ID#${volumeGroupId}`,
-      },
-    }),
-  );
-
-  if (!Item) {
-    throw new Error(
-      `Volume group data was not found in supplier config table for id ${volumeGroupId}`,
-    );
+  const previousDate =
+    fieldName === "startDate" ? Attributes?.startDate : Attributes?.endDate;
+  if (previousDate !== undefined && typeof previousDate !== "string") {
+    throw new TypeError(`Invalid previous ${fieldName} for ${volumeGroupId}`);
   }
-
-  return Item;
+  return previousDate;
 }
 
 export async function updateSupplierAllocation(
   supplierId: string,
   volumeGroupId: string,
   allocation: number,
-): Promise<void> {
+  expectedAllocation?: number,
+): Promise<number> {
   const now = new Date().toISOString();
   const key = {
     pk: "ENTITY#supplier-allocation",
     sk: `ID#${supplierId}-${volumeGroupId}`,
   };
 
-  await docClient.send(
+  const { Attributes } = await docClient.send(
     new UpdateCommand({
       TableName: getSupplierConfigTableName(),
       Key: key,
@@ -514,10 +613,21 @@ export async function updateSupplierAllocation(
       ExpressionAttributeValues: {
         ":allocationPercentage": allocation,
         ":now": now,
+        ":numberType": "N",
+        ...(expectedAllocation === undefined
+          ? {}
+          : { ":expectedAllocation": expectedAllocation }),
       },
-      ConditionExpression: "attribute_exists(pk) AND attribute_exists(sk)",
+      ConditionExpression: `attribute_exists(pk) AND attribute_exists(sk) AND attribute_type(allocationPercentage, :numberType)${expectedAllocation === undefined ? "" : " AND allocationPercentage = :expectedAllocation"}`,
+      ReturnValues: "ALL_OLD",
     }),
   );
+  if (typeof Attributes?.allocationPercentage !== "number") {
+    throw new TypeError(
+      "Updated supplier allocation did not return its previous percentage",
+    );
+  }
+  return Attributes.allocationPercentage;
 }
 
 export async function updateLetterVariantPackSpecs(

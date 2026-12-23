@@ -33,7 +33,7 @@ make() {
   else
     printf '%s\n' "$TARGET_ENVIRONMENT" "$TARGET_ACCOUNT_GROUP" "${SUPPLIER_API_URL_SANDBOX:-}" > "$TEST_RESULT"
   fi
-  [[ "${MAKE_FAIL:-false}" != true ]]
+  [[ "${MAKE_FAIL:-false}" != true && "${MAKE_FAIL_TARGET:-}" != "$1" ]]
 }
 export -f gh mise poetry make
 export TEST_DIR="$test_dir" TEST_CALLS="$test_dir/calls" TEST_RESULT="$test_dir/result"
@@ -97,6 +97,34 @@ if TEST_TYPE=e2e GH_FAIL=true bash "$script"; then
   echo "Failed label lookup was accepted" >&2
   exit 1
 fi
+: > "$TEST_CALLS"
+TEST_TYPE=component-then-e2e MOCK_LABELS=deploy-proxy bash "$script"
+[[ "$(grep '^make:' "$TEST_CALLS")" == $'make:test-component\nmake:.internal-dev-test' ]]
+
+: > "$TEST_CALLS"
+TEST_TYPE=component-then-e2e MOCK_LABELS=other bash "$script"
+[[ "$(grep -v '^gh:' "$TEST_CALLS")" == 'make:test-component' ]]
+
+: > "$TEST_CALLS"
+TEST_TYPE=component-then-e2e TARGET_ENVIRONMENT=main bash "$script" 2> /dev/null
+[[ "$(grep -E '^(gh|make):' "$TEST_CALLS")" == $'make:test-component\nmake:.internal-dev-test' ]]
+
+: > "$TEST_CALLS"
+if TEST_TYPE=component-then-e2e MOCK_LABELS=deploy-proxy MAKE_FAIL_TARGET=test-component bash "$script"; then
+  echo "Failed component tests were accepted" >&2
+  exit 1
+fi
+grep -Fxq 'make:.internal-dev-test' "$TEST_CALLS"
+
+if TEST_TYPE=component-then-e2e MOCK_LABELS=other MAKE_FAIL_TARGET=test-component bash "$script"; then
+  echo "Failed component tests were accepted when e2e was skipped" >&2
+  exit 1
+fi
+if TEST_TYPE=component-then-e2e MOCK_LABELS=deploy-proxy MAKE_FAIL_TARGET=.internal-dev-test bash "$script"; then
+  echo "Failed end-to-end tests were accepted after component tests" >&2
+  exit 1
+fi
+
 if TEST_TYPE='component;false' bash "$script"; then
   echo "Invalid test type was accepted" >&2
   exit 1

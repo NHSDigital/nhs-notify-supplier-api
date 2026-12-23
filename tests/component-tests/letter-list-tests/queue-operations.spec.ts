@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import {
   createPendingEventBatchWithSameDomainId,
@@ -11,7 +11,8 @@ import {
   pollUpsertLetterLogForWarning,
   supplierIdFromSupplierAllocatorLog,
 } from "tests/helpers/aws-cloudwatch-helper";
-import getRestApiGatewayBaseUrl from "tests/helpers/aws-gateway-helper";
+import { test } from "tests/helpers/letter-list-fixture";
+import { releaseTestLetters } from "tests/helpers/letter-cleanup-helper";
 import {
   SUPPLIER_LETTERS,
   VISIBILITY_TIMEOUT_SECONDS,
@@ -23,25 +24,24 @@ import {
   getLettersWithRetry,
   isGetLettersResponse,
 } from "tests/helpers/generate-fetch-test-data";
-import { createValidRequestHeaders } from "../../constants/request-headers";
 import {
   patchRequestHeaders,
   patchValidRequestBody,
 } from "../apiGateway-tests/testCases/update-letter-status";
 
-let baseUrl: string;
+const testLetterIds: string[] = [];
 
-test.beforeAll(async () => {
-  baseUrl = await getRestApiGatewayBaseUrl();
-});
+test.afterEach(() => releaseTestLetters(testLetterIds.splice(0)));
 
 test.describe("Letter Queue Tests", () => {
   test.setTimeout(180_000);
 
   test("Verify that the letter queue operation inserts data into the letter queue table for pending letters", async ({
+    apiGatewayBaseUrl,
     request,
   }) => {
     const letterId = randomUUID();
+    testLetterIds.push(letterId);
     const status = "ACCEPTED";
 
     logger.info(`Sending event with domainId: ${letterId}`);
@@ -67,7 +67,7 @@ test.describe("Letter Queue Tests", () => {
     const body = patchValidRequestBody(letterId, status);
 
     const patchResponse = await request.patch(
-      `${baseUrl}/${SUPPLIER_LETTERS}/${letterId}`,
+      `${apiGatewayBaseUrl}/${SUPPLIER_LETTERS}/${letterId}`,
       {
         headers,
         data: body,
@@ -93,6 +93,7 @@ test.describe("Letter Queue Tests", () => {
       `Sending batch event with ${eventBatch.length} events ${letterId}`,
     );
     await sendSqsEventBatch(eventBatch.map((event) => JSON.stringify(event)));
+    testLetterIds.push(letterId);
 
     logger.info(
       `Verifying duplicate queue inserts are ignored for the batch of events with same letterId ${letterId}`,
@@ -107,62 +108,45 @@ test.describe("Letter Queue Tests", () => {
     await pollUpsertLetterLogForWarning("Letter already exists", letterId);
   });
 
-  test("Verify if TimeStamps are updated when Get /letters endpoint is called and subsequent calls returns no data until VisibilityTimeStamp is reached", async ({
+  test("GET /letters updates visibility timestamps and hides the letter on the next call", async ({
+    apiGatewayBaseUrl,
+    letterQueue,
     request,
   }) => {
-    const letterId = randomUUID();
-    logger.info(`Sending event with domainId: ${letterId}`);
-    const preparedEvent = createPreparedV1Event({ domainId: letterId });
-    const response = await sendSnsEvent(preparedEvent);
-
-    expect(response.MessageId).toBeTruthy();
-
-    const supplierId = await supplierIdFromSupplierAllocatorLog(letterId);
-
-    await supplierDataSetup(supplierId);
-
-    const letters = await getLetterFromQueueById(supplierId, letterId);
-    expect(letters).toHaveLength(1);
-    const letter = letters[0];
+    const { headers, supplierId } = letterQueue;
+    const { id: letterId } = await letterQueue.seedLetter();
+    const letter = await getLetterFromQueueById(supplierId, letterId);
     expect(letter.visibilityTimestamp).toBe(letter.queueTimestamp);
     expect(letter.lastReadTimestamp).toBeUndefined();
-    logger.info(
-      "Visibility timestamp is same as queue timestamp before calling Get /letters endpoint",
-    );
 
-    // call get letters endpoint which should update the visibility timestamp
-    const headers = createValidRequestHeaders(supplierId);
     const { responseBody, statusCode } = await getLettersWithRetry(
       request,
-      baseUrl,
+      apiGatewayBaseUrl,
       headers,
+      { lettersLimit: "1", waitForVisibilityTimeout: false },
     );
 
     expect(statusCode).toBe(200);
     if (!isGetLettersResponse(responseBody)) {
       throw new Error("Expected GetLettersResponse body for 200 status");
     }
-    expect(responseBody.data.length).toBeGreaterThanOrEqual(1);
+    expect(responseBody.data.map(({ id }) => id)).toEqual([letterId]);
 
     const visibilityTimestampBeforeGet = new Date(
       letter.visibilityTimestamp,
     ).getTime();
-
-    logger.info(
-      "Called Get /letters endpoint verify visibility timestamp is updated and subsequent calls returns no data until visibility timestamp is reached",
-    );
-    const lettersAfterGet = await getLetterFromQueueById(supplierId, letterId);
+    const letterAfterGet = await getLetterFromQueueById(supplierId, letterId);
     const visibilityTimestampAfterGet = new Date(
-      lettersAfterGet[0].visibilityTimestamp,
+      letterAfterGet.visibilityTimestamp,
     ).getTime();
 
-    if (lettersAfterGet[0].lastReadTimestamp === undefined) {
+    if (letterAfterGet.lastReadTimestamp === undefined) {
       throw new Error(
         "Expected lastReadTimestamp to be set after Get /letters",
       );
     }
     const lastReadTimestampAfterGet = new Date(
-      lettersAfterGet[0].lastReadTimestamp,
+      letterAfterGet.lastReadTimestamp,
     ).getTime();
 
     // Verify visibility was pushed forward by at least the configured timeout
@@ -175,7 +159,8 @@ test.describe("Letter Queue Tests", () => {
     );
 
     const { responseBody: secondResponseBody, statusCode: secondStatusCode } =
-      await getLettersWithRetry(request, baseUrl, headers, {
+      await getLettersWithRetry(request, apiGatewayBaseUrl, headers, {
+        lettersLimit: "1",
         waitForVisibilityTimeout: false,
       });
 
@@ -183,6 +168,6 @@ test.describe("Letter Queue Tests", () => {
     if (!isGetLettersResponse(secondResponseBody)) {
       throw new Error("Expected GetLettersResponse body for 200 status");
     }
-    expect(secondResponseBody.data).toHaveLength(0);
+    expect(secondResponseBody.data).toEqual([]);
   });
 });

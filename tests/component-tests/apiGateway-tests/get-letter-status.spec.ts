@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import getRestApiGatewayBaseUrl from "../../helpers/aws-gateway-helper";
+import { releaseTestLetters } from "../../helpers/letter-cleanup-helper";
 import {
   createTestData,
   waitForLetterStatus,
@@ -14,11 +15,16 @@ test.beforeAll(async () => {
   baseUrl = await getRestApiGatewayBaseUrl();
 });
 
+const testLetterIds: string[] = [];
+
+test.afterEach(() => releaseTestLetters(testLetterIds.splice(0)));
+
 test.describe("API Gateway Tests to Verify Get Letter Status Endpoint", () => {
   test(`Get /letters/{id} returns 200 and valid response for a given id`, async ({
     request,
   }) => {
     const letterIds: string[] = await createTestData(SUPPLIERID);
+    testLetterIds.push(...letterIds);
     const createdLetter = await waitForLetterStatus(
       SUPPLIERID,
       letterIds[0],

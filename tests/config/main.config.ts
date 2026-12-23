@@ -10,21 +10,21 @@ const localConfig: PlaywrightTestConfig = {
   reporter: getReporters("api-test"),
   projects: [
     {
-      name: "integration-tests",
-      testDir: path.resolve(__dirname, "../component-tests/integration-tests"),
+      // GET /letters changes queue visibility. Each populated-list test uses its own
+      // supplier from the letterQueue fixture, so the specs can run in parallel.
+      name: "letter-list-tests",
+      testDir: path.resolve(__dirname, "../component-tests/letter-list-tests"),
       testMatch: "**/*.spec.ts",
     },
     {
       name: "apiGateway-tests",
       testDir: path.resolve(__dirname, "../component-tests/apiGateway-tests"),
       testMatch: "**/*.spec.ts",
-      dependencies: ["integration-tests"],
     },
     {
       name: "events-tests",
       testDir: path.resolve(__dirname, "../component-tests/events-tests"),
       testMatch: "**/*.spec.ts",
-      dependencies: ["apiGateway-tests"],
     },
     {
       name: "allocation-tests",
@@ -32,10 +32,17 @@ const localConfig: PlaywrightTestConfig = {
       testMatch: "**/*.spec.ts",
     },
     {
-      name: "letterQueue-tests", // Needs to run last as tests visibility timeout and can impact other tests if run before them
-      testDir: path.resolve(__dirname, "../component-tests/letterQueue-tests"),
+      // Specs that overwrite or assert exact supplier-quotas counters. They run one at a time,
+      // after every project that sends letters through the allocator.
+      name: "allocation-serial-tests",
+      testDir: path.resolve(
+        __dirname,
+        "../component-tests/allocation-serial-tests",
+      ),
       testMatch: "**/*.spec.ts",
-      dependencies: ["events-tests"],
+      fullyParallel: false,
+      workers: 1,
+      dependencies: ["allocation-tests", "events-tests", "letter-list-tests"],
     },
   ],
 };

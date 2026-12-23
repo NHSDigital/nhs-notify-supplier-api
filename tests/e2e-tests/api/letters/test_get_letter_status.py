@@ -4,17 +4,17 @@ import pytest
 from lib.fixtures import *  # NOSONAR
 from lib.constants import LETTERS_ENDPOINT
 from lib.generators import Generators
-from lib.letters import get_pending_letter_ids
+from lib.letters import pending_letter_ids
 from lib.errorhandler import ErrorHandler
 
 @pytest.mark.test
 @pytest.mark.devtest
 @pytest.mark.inttest
 @pytest.mark.prodtest
-def test_200_get_letter_status(url, authentication_secret):
+def test_200_get_letter_status(url, authentication_secret, pending_letter_ids):
     headers = Generators.generate_valid_headers(authentication_secret)
 
-    ids = get_pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
+    ids = pending_letter_ids(url, headers, LETTERS_ENDPOINT, limit=1)
     letter_id = ids[0]
 
     print(f"calling GET {url}{LETTERS_ENDPOINT}/{letter_id}")
