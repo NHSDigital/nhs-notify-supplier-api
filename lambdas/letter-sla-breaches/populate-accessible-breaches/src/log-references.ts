@@ -11,6 +11,10 @@ const LogRefs = {
     code: "003-GENERATED-QUERY",
     description: "Generated Query",
   },
+  SUPPLIER_BREACH_METRIC: {
+    code: "004-SUPPLIER-BREACH-METRIC",
+    description: "Accessible breach total by supplier",
+  },
 };
 
 export default LogRefs;

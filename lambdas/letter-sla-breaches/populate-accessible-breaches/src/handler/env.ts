@@ -6,6 +6,7 @@ const EnvVarsSchema = z.object({
   EVENT_CACHE_TABLE_NAME: z.string(),
   SUBSCRIPTION_TABLE_NAME: z.string(),
   LETTER_VARIANTS_TABLE_NAME: z.string(),
+  SUPPLIER_TABLE_NAME: z.string(),
   ACCESSIBLE_SLA_DAYS: z.coerce.number().int().positive(),
   PINO_LOG_LEVEL: z.string().optional(),
   LOG_REFERENCE: z.string().optional(),

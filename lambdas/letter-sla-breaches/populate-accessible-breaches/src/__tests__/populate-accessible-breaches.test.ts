@@ -1,0 +1,184 @@
+import { AthenaClient } from "@aws-sdk/client-athena";
+import { runAthenaQuery } from "@internal/letter-sla-breaches-common";
+import pino from "pino";
+import createHandler from "../handler/populate-accessible-breaches";
+import { type Deps } from "../handler/deps";
+
+jest.mock("@internal/letter-sla-breaches-common", () => ({
+  ...jest.requireActual("@internal/letter-sla-breaches-common"),
+  runAthenaQuery: jest.fn(),
+}));
+
+function makeDeps(): Deps {
+  return {
+    athenaClient: new AthenaClient({ region: "eu-west-2" }),
+    logger: pino({ enabled: false }),
+    env: {
+      ATHENA_WORKGROUP: "workgroup",
+      ATHENA_DATABASE: "database",
+      EVENT_CACHE_TABLE_NAME: "events",
+      SUBSCRIPTION_TABLE_NAME: "subscriptions",
+      LETTER_VARIANTS_TABLE_NAME: "variants",
+      SUPPLIER_TABLE_NAME: "suppliers",
+      ACCESSIBLE_SLA_DAYS: 7,
+    },
+  };
+}
+
+describe("populateAccessibleBreaches", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+  });
+
+  it("publishes supplier totals and zeros alongside detailed metrics", async () => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([
+        {
+          supplierid: "a",
+          row_type: "detail",
+          clientid: "c",
+          campaignid: "x",
+          breach_count: "2",
+        },
+        {
+          supplierid: "a",
+          row_type: "detail",
+          clientid: "c",
+          campaignid: "y",
+          breach_count: "1",
+        },
+        {
+          supplierid: "b",
+          row_type: "detail",
+          clientid: "d",
+          campaignid: "z",
+          breach_count: "1",
+        },
+        { supplierid: "former", row_type: "supplier", breach_count: "0" },
+      ])
+      .mockResolvedValueOnce([
+        { supplierid: "a" },
+        { supplierid: "b" },
+        { supplierid: "cleared" },
+      ]);
+
+    await createHandler(deps)({ date: "2026-03-30T07:00:00Z" });
+
+    expect(runAthenaQuery).toHaveBeenNthCalledWith(2, deps, {
+      queryString: "SELECT DISTINCT id AS supplierid FROM suppliers",
+    });
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ AccessibleBreachTotal: 4 }),
+    );
+    for (const [supplier, count] of [
+      ["a", 3],
+      ["b", 1],
+      ["cleared", 0],
+      ["former", 0],
+    ]) {
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          SupplierId: supplier,
+          AccessibleSupplierBreachTotal: count,
+          _aws: expect.objectContaining({
+            CloudWatchMetrics: [
+              expect.objectContaining({
+                Dimensions: [["SupplierId"]],
+                Metrics: [
+                  expect.objectContaining({
+                    Name: "AccessibleSupplierBreachTotal",
+                  }),
+                ],
+              }),
+            ],
+          }),
+        }),
+      );
+    }
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        SupplierId: "a",
+        ClientId: "c",
+        CampaignId: "x",
+        AccessibleBreachCount: 2,
+      }),
+    );
+  });
+
+  it("does not publish a zero when supplier configuration is empty", async () => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    await expect(
+      createHandler(deps)({ date: "2026-03-30T07:00:00Z" }),
+    ).rejects.toThrow("Supplier configuration returned no suppliers");
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("publishes zero for a supplier on the evaluation after its breach clears", async () => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([
+        {
+          supplierid: "a",
+          row_type: "detail",
+          breach_count: "1",
+          clientid: "c",
+          campaignid: "x",
+        },
+      ])
+      .mockResolvedValueOnce([{ supplierid: "a" }])
+      .mockResolvedValueOnce([
+        { supplierid: "a", row_type: "supplier", breach_count: "0" },
+      ])
+      .mockResolvedValueOnce([{ supplierid: "a" }]);
+    const handler = createHandler(deps);
+
+    await handler({ date: "2026-03-30T07:00:00Z" });
+    await handler({ date: "2026-03-31T07:00:00Z" });
+
+    const supplierMetrics = log.mock.calls
+      .map(([entry]) => entry)
+      .filter(
+        (entry) =>
+          typeof entry === "object" &&
+          entry !== null &&
+          "AccessibleSupplierBreachTotal" in entry,
+      );
+    expect(supplierMetrics).toEqual([
+      expect.objectContaining({
+        SupplierId: "a",
+        AccessibleSupplierBreachTotal: 1,
+      }),
+      expect.objectContaining({
+        SupplierId: "a",
+        AccessibleSupplierBreachTotal: 0,
+      }),
+    ]);
+  });
+
+  it("rejects malformed breach data instead of publishing misleading metrics", async () => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([
+        { supplierid: "a", row_type: "detail", breach_count: "invalid" },
+      ])
+      .mockResolvedValueOnce([{ supplierid: "a" }]);
+
+    await expect(
+      createHandler(deps)({ date: "2026-03-30T07:00:00Z" }),
+    ).rejects.toThrow("Invalid accessible breach count");
+    expect(log).not.toHaveBeenCalled();
+  });
+});

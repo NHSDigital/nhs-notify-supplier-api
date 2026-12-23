@@ -44,10 +44,13 @@ completed_letters AS (
     WHERE status IN ('REJECTED', 'FAILED', 'CANCELLED', 'FORWARDED', 'DISPATCHED', 'RETURNED', 'DELIVERED')
     GROUP BY domainid
 )
-SELECT supplierid, campaignid, clientid, count(*) AS breach_count
+SELECT supplierid, campaignid, clientid, count(*) AS breach_count, 'detail' AS row_type
 FROM allocated_letters allocated
 WHERE NOT EXISTS (SELECT 1 FROM completed_letters completed WHERE completed.domainid = allocated.domainid)
-GROUP BY supplierid, campaignid, clientid`,
+GROUP BY supplierid, campaignid, clientid
+UNION ALL
+SELECT DISTINCT supplierid, NULL AS campaignid, NULL AS clientid, 0 AS breach_count, 'supplier' AS row_type
+FROM allocated_letters`,
     executionParameters: [slaCutOff.toISOString(), nowIso],
   };
 }

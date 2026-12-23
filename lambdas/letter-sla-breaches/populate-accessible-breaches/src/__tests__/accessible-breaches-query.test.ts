@@ -61,6 +61,38 @@ describe("buildAccessibleBreachesQuery", () => {
     );
   });
 
+  it("retains a historical supplier when its accessible letter is completed", async () => {
+    await runTrinoStatement(
+      context,
+      `INSERT INTO subscription_events VALUES
+        ('{"type":"uk.nhs.notify.letter-rendering.letter-request.prepared.v1","data":{"domainId":"completed","letterVariantId":"accessible-variant"}}')`,
+    );
+    await runTrinoStatement(
+      context,
+      `INSERT INTO events VALUES
+        ('completed', 'former-supplier', 'shared-pack', 'PENDING', 'campaign-a', 'client-a', '2026-03-20T07:00:00.000Z', '2026', '03', '20'),
+        ('completed', 'former-supplier', NULL, 'DISPATCHED', 'campaign-a', 'client-a', '2026-03-25T07:00:00.000Z', '2026', '03', '25')`,
+    );
+    const query = buildAccessibleBreachesQuery(
+      "events",
+      "subscription_events",
+      "letter_variants",
+      new Date("2026-03-30T07:00:00.000Z"),
+      7,
+    );
+    await expect(runParameterisedQueryOnTrino(context, query)).resolves.toEqual(
+      [
+        {
+          supplierid: "former-supplier",
+          campaignid: undefined,
+          clientid: undefined,
+          breach_count: "0",
+          row_type: "supplier",
+        },
+      ],
+    );
+  }, 60_000);
+
   it("counts an accessible letter only after seven elapsed days", async () => {
     const now = new Date("2026-03-30T07:00:00.000Z");
     const query = buildAccessibleBreachesQuery(
@@ -90,15 +122,22 @@ describe("buildAccessibleBreachesQuery", () => {
       "2026-03-23T07:00:00.000Z",
       "2026-03-30T07:00:00.000Z",
     ]);
-    await expect(runParameterisedQueryOnTrino(context, query)).resolves.toEqual(
-      [
+    const rows = await runParameterisedQueryOnTrino(context, query);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
         {
           supplierid: "supplier-a",
           campaignid: "campaign-a",
           clientid: "client-a",
           breach_count: "1",
+          row_type: "detail",
         },
-      ],
+        expect.objectContaining({
+          supplierid: "supplier-a",
+          row_type: "supplier",
+        }),
+      ]),
     );
   }, 60_000);
 
@@ -152,15 +191,22 @@ describe("buildAccessibleBreachesQuery", () => {
       new Date("2026-03-30T07:00:00.000Z"),
       7,
     );
-    await expect(runParameterisedQueryOnTrino(context, query)).resolves.toEqual(
-      [
+    const rows = await runParameterisedQueryOnTrino(context, query);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
         {
           supplierid: "supplier-a",
           campaignid: "campaign-a",
           clientid: "client-a",
           breach_count: "1",
+          row_type: "detail",
         },
-      ],
+        expect.objectContaining({
+          supplierid: "supplier-a",
+          row_type: "supplier",
+        }),
+      ]),
     );
   }, 60_000);
 
@@ -189,15 +235,22 @@ describe("buildAccessibleBreachesQuery", () => {
       new Date("2026-03-30T07:00:00.000Z"),
       7,
     );
-    await expect(runParameterisedQueryOnTrino(context, query)).resolves.toEqual(
-      [
+    const rows = await runParameterisedQueryOnTrino(context, query);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
         {
           supplierid: "supplier-a",
           campaignid: "campaign-a",
           clientid: "client-a",
           breach_count: "2",
+          row_type: "detail",
         },
-      ],
+        expect.objectContaining({
+          supplierid: "supplier-a",
+          row_type: "supplier",
+        }),
+      ]),
     );
   }, 60_000);
 });

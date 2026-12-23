@@ -22,12 +22,60 @@ export default function createHandler(deps: Deps) {
     );
 
     const rows = await runAthenaQuery(deps, sql);
+    const suppliers = await runAthenaQuery(deps, {
+      queryString: `SELECT DISTINCT id AS supplierid FROM ${deps.env.SUPPLIER_TABLE_NAME}`,
+    });
+    if (suppliers.length === 0) {
+      throw new Error("Supplier configuration returned no suppliers");
+    }
+
+    const totalsBySupplier = new Map<string, number>();
+    for (const { supplierid } of suppliers) {
+      if (!supplierid?.trim()) {
+        throw new Error(
+          "Supplier configuration contains a missing supplier ID",
+        );
+      }
+      totalsBySupplier.set(supplierid, 0);
+    }
+    const detailRows = rows.filter((row) => {
+      if (!row.supplierid?.trim()) {
+        throw new Error(
+          "Accessible breach query returned a missing supplier ID",
+        );
+      }
+      if (row.row_type !== "supplier" && row.row_type !== "detail") {
+        throw new Error(
+          `Unexpected accessible breach row type: ${row.row_type}`,
+        );
+      }
+      if (!totalsBySupplier.has(row.supplierid)) {
+        totalsBySupplier.set(row.supplierid, 0);
+      }
+      if (row.row_type === "supplier") {
+        return false;
+      }
+      const count = Number(row.breach_count);
+      if (
+        !row.breach_count?.trim() ||
+        !Number.isSafeInteger(count) ||
+        count <= 0
+      ) {
+        throw new Error(`Invalid accessible breach count: ${row.breach_count}`);
+      }
+      totalsBySupplier.set(
+        row.supplierid,
+        (totalsBySupplier.get(row.supplierid) ?? 0) + count,
+      );
+      return true;
+    });
 
     // Calculate and log total for the benefit of the alarm - that way the alarm will clear when the breaches query returns
     // no rows.
-    const totalBreaches = rows
-      .map((row) => Number(row.breach_count!))
-      .reduce((a, b) => a + b, 0);
+    const totalBreaches = [...totalsBySupplier.values()].reduce(
+      (a, b) => a + b,
+      0,
+    );
 
     deps.logger.info({
       ...buildEMFObject(
@@ -42,7 +90,22 @@ export default function createHandler(deps: Deps) {
       logRef: LogRefs.BREACH_TOTAL_METRIC.code,
     });
 
-    for (const row of rows) {
+    for (const [supplierId, count] of totalsBySupplier) {
+      deps.logger.info({
+        ...buildEMFObject(
+          "",
+          { SupplierId: supplierId },
+          {
+            key: "AccessibleSupplierBreachTotal",
+            value: count,
+            unit: Unit.Count,
+          },
+        ),
+        logRef: LogRefs.SUPPLIER_BREACH_METRIC.code,
+      });
+    }
+
+    for (const row of detailRows) {
       const emfObject = buildEMFObject(
         "",
         {
