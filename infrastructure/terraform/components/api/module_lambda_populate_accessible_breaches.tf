@@ -15,6 +15,10 @@ module "populate_accessible_breaches" {
   log_retention_in_days = var.log_retention_in_days
   kms_key_arn           = module.kms.key_arn
 
+  iam_policy_document = {
+    body = data.aws_iam_policy_document.populate_accessible_breaches_lambda[0].json
+  }
+
   function_s3_bucket      = local.acct.s3_buckets["lambda_function_artefacts"]["id"]
   function_code_base_path = local.aws_lambda_functions_dir_path
   function_code_dir       = "letter-sla-breaches/populate-accessible-breaches/dist"
@@ -41,5 +45,94 @@ module "populate_accessible_breaches" {
     SUPPLIER_TABLE_NAME        = aws_glue_catalog_table.supplier_config_cache["supplier"].name
     ACCESSIBLE_SLA_DAYS        = "7"
     LOG_REFERENCE              = "POP_ACC_BCH"
+  }
+}
+
+data "aws_iam_policy_document" "populate_accessible_breaches_lambda" {
+  count = local.eventpub_parquet_enabled ? 1 : 0
+
+  statement {
+    sid    = "KMSPermissions"
+    effect = "Allow"
+
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey",
+    ]
+
+    resources = [module.kms.key_arn]
+  }
+
+  statement {
+    sid    = "AllowAthenaQueryExecution"
+    effect = "Allow"
+
+    actions = [
+      "athena:GetQueryExecution",
+      "athena:GetQueryResults",
+      "athena:StartQueryExecution",
+    ]
+
+    resources = [aws_athena_workgroup.reporting.arn]
+  }
+
+  statement {
+    sid    = "AllowGlueCatalogRead"
+    effect = "Allow"
+
+    actions = [
+      "glue:GetDatabase",
+      "glue:GetPartitions",
+      "glue:GetTable",
+    ]
+
+    resources = [
+      "arn:aws:glue:${var.region}:${var.aws_account_id}:catalog",
+      "arn:aws:glue:${var.region}:${var.aws_account_id}:database/${aws_glue_catalog_database.supplier.name}",
+      aws_glue_catalog_table.eventpub_parquet[0].arn,
+      aws_glue_catalog_table.supplier_config_cache["letter-variant"].arn,
+      aws_glue_catalog_table.supplier_config_cache["supplier"].arn,
+      "arn:aws:glue:${var.region}:${var.aws_account_id}:table/${aws_glue_catalog_database.supplier.name}/${replace(local.eventsub_event_cache_bucket_name, "-", "_")}",
+    ]
+  }
+
+  statement {
+    sid    = "AllowListDataBuckets"
+    effect = "Allow"
+
+    actions = [
+      "s3:GetBucketLocation",
+      "s3:ListBucket",
+    ]
+
+    resources = [
+      module.s3bucket_reporting.arn,
+      "arn:aws:s3:::${local.eventsub_event_cache_bucket_name}",
+    ]
+  }
+
+  statement {
+    sid    = "AllowReadQueryData"
+    effect = "Allow"
+
+    actions = ["s3:GetObject"]
+    resources = [
+      "${module.s3bucket_reporting.arn}/parquet/*",
+      "${module.s3bucket_reporting.arn}/supplier_config_cache/*",
+      "arn:aws:s3:::${local.eventsub_event_cache_bucket_name}/*",
+    ]
+  }
+
+  statement {
+    sid    = "AllowAthenaOutput"
+    effect = "Allow"
+
+    actions = [
+      "s3:AbortMultipartUpload",
+      "s3:GetObject",
+      "s3:PutObject",
+    ]
+
+    resources = ["${module.s3bucket_reporting.arn}/athena-output/*"]
   }
 }
