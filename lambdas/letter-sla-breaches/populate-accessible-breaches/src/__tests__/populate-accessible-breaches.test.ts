@@ -193,6 +193,76 @@ describe("populateAccessibleBreaches", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  it("rejects suppliers without IDs before publishing metrics", async () => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ supplierid: " " }]);
+    await expect(
+      createHandler(deps)({ date: "2026-03-30T07:00:00Z" }),
+    ).rejects.toThrow("Supplier configuration contains a missing supplier ID");
+    expect(ensureSupplierAlarms).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      { supplierid: " " },
+      "Accessible breach query returned a missing supplier ID",
+    ],
+    [
+      { supplierid: "a", row_type: "unexpected" },
+      "Unexpected accessible breach row type",
+    ],
+    [
+      { supplierid: "a", row_type: "detail" },
+      "Invalid accessible breach count",
+    ],
+    [
+      { supplierid: "a", row_type: "detail", breach_count: "0" },
+      "Invalid accessible breach count",
+    ],
+    [
+      { supplierid: "a", row_type: "detail", breach_count: "1.5" },
+      "Invalid accessible breach count",
+    ],
+  ])("rejects invalid query rows: %p", async (row, error) => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([row])
+      .mockResolvedValueOnce([{ supplierid: "a" }]);
+    await expect(
+      createHandler(deps)({ date: "2026-03-30T07:00:00Z" }),
+    ).rejects.toThrow(error);
+    expect(ensureSupplierAlarms).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("publishes historical supplier metrics with unknown missing dimensions", async () => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([
+        { supplierid: "former", row_type: "detail", breach_count: "1" },
+      ])
+      .mockResolvedValueOnce([{ supplierid: "a" }]);
+    await createHandler(deps)({ date: "2026-03-30T07:00:00Z" });
+    expect(ensureSupplierAlarms).toHaveBeenCalledWith(deps, ["a"]);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        SupplierId: "former",
+        ClientId: "unknown",
+        CampaignId: "unknown",
+        AccessibleBreachCount: 1,
+      }),
+    );
+  });
+
   it("fails without publishing metrics if alarm creation fails", async () => {
     const deps = makeDeps();
     const log = jest.spyOn(deps.logger, "info");

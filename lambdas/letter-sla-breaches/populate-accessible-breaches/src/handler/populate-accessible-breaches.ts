@@ -1,4 +1,7 @@
-import { runAthenaQuery } from "@internal/letter-sla-breaches-common";
+import {
+  type AthenaRow,
+  runAthenaQuery,
+} from "@internal/letter-sla-breaches-common";
 import { Unit } from "aws-embedded-metrics";
 import { buildEMFObject } from "@internal/helpers";
 import { type Deps } from "./deps";
@@ -31,6 +34,7 @@ export default function createHandler(deps: Deps) {
     }
 
     const totalsBySupplier = new Map<string, number>();
+    const supplierIds: string[] = [];
     for (const { supplierid } of suppliers) {
       if (!supplierid?.trim()) {
         throw new Error(
@@ -38,50 +42,45 @@ export default function createHandler(deps: Deps) {
         );
       }
       totalsBySupplier.set(supplierid, 0);
+      supplierIds.push(supplierid);
     }
-    const detailRows = rows.filter((row) => {
-      if (!row.supplierid?.trim()) {
-        throw new Error(
-          "Accessible breach query returned a missing supplier ID",
-        );
-      }
-      if (row.row_type !== "supplier" && row.row_type !== "detail") {
-        throw new Error(
-          `Unexpected accessible breach row type: ${row.row_type}`,
-        );
-      }
-      if (!totalsBySupplier.has(row.supplierid)) {
-        totalsBySupplier.set(row.supplierid, 0);
-      }
-      if (row.row_type === "supplier") {
-        return false;
-      }
-      const count = Number(row.breach_count);
-      if (
-        !row.breach_count?.trim() ||
-        !Number.isSafeInteger(count) ||
-        count <= 0
-      ) {
-        throw new Error(`Invalid accessible breach count: ${row.breach_count}`);
-      }
-      totalsBySupplier.set(
-        row.supplierid,
-        (totalsBySupplier.get(row.supplierid) ?? 0) + count,
-      );
-      return true;
-    });
-
-    await ensureSupplierAlarms(
-      deps,
-      suppliers.map((supplier) => {
-        if (!supplier.supplierid?.trim()) {
+    const detailRows = rows.filter(
+      (row): row is AthenaRow & { supplierid: string } => {
+        if (!row.supplierid?.trim()) {
           throw new Error(
-            "Supplier configuration contains a missing supplier ID",
+            "Accessible breach query returned a missing supplier ID",
           );
         }
-        return supplier.supplierid;
-      }),
+        if (row.row_type !== "supplier" && row.row_type !== "detail") {
+          throw new Error(
+            `Unexpected accessible breach row type: ${row.row_type}`,
+          );
+        }
+        if (row.row_type === "supplier") {
+          if (!totalsBySupplier.has(row.supplierid)) {
+            totalsBySupplier.set(row.supplierid, 0);
+          }
+          return false;
+        }
+        const count = Number(row.breach_count);
+        if (
+          !row.breach_count?.trim() ||
+          !Number.isSafeInteger(count) ||
+          count <= 0
+        ) {
+          throw new Error(
+            `Invalid accessible breach count: ${row.breach_count}`,
+          );
+        }
+        totalsBySupplier.set(
+          row.supplierid,
+          (totalsBySupplier.get(row.supplierid) ?? 0) + count,
+        );
+        return true;
+      },
     );
+
+    await ensureSupplierAlarms(deps, supplierIds);
 
     // Calculate and log total for the benefit of the alarm - that way the alarm will clear when the breaches query returns
     // no rows.
@@ -122,7 +121,7 @@ export default function createHandler(deps: Deps) {
       const emfObject = buildEMFObject(
         "",
         {
-          SupplierId: row.supplierid || "unknown",
+          SupplierId: row.supplierid,
           ClientId: row.clientid || "unknown",
           CampaignId: row.campaignid || "unknown",
         },
