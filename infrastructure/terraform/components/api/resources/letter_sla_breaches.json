@@ -25,6 +25,16 @@
       "Resource": "arn:aws:states:::aws-sdk:sfn:listExecutions",
       "Type": "Task"
     },
+    "CheckSupplierConfigCache": {
+      "Choices": [
+        {
+          "Condition": "{% $states.input.populateSupplierConfigCache.status = 'SUCCESS' %}",
+          "Next": "PopulateBreachesInParallel"
+        }
+      ],
+      "Default": "SupplierConfigCacheFailed",
+      "Type": "Choice"
+    },
     "ExitAlreadyRunning": {
       "Type": "Succeed"
     },
@@ -86,10 +96,30 @@
               "Type": "Task"
             }
           }
+        },
+        {
+          "StartAt": "PopulateAccessibleBreaches",
+          "States": {
+            "PopulateAccessibleBreaches": {
+              "Arguments": {
+                "FunctionName": "${POPULATE_ACCESSIBLE_BREACHES_FUNCTION_ARN}",
+                "Payload": {
+                  "date": "{% $date %}"
+                }
+              },
+              "End": true,
+              "Output": {
+                "populateAccessibleBreaches": "{% $states.result.Payload %}"
+              },
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Type": "Task"
+            }
+          }
         }
       ],
       "End": true,
       "Output": {
+        "populateAccessibleBreaches": "{% $states.result[3].populateAccessibleBreaches %}",
         "populateSamedayBreaches": "{% $states.result[0].populateSamedayBreaches %}",
         "populateStandardBreaches": "{% $states.result[1].populateStandardBreaches %}",
         "populateSupplierConfigCache": "{% $states.input.populateSupplierConfigCache %}",
@@ -101,12 +131,17 @@
       "Arguments": {
         "FunctionName": "${POPULATE_SUPPLIER_CONFIG_CACHE_FUNCTION_ARN}"
       },
-      "Next": "PopulateBreachesInParallel",
+      "Next": "CheckSupplierConfigCache",
       "Output": {
         "populateSupplierConfigCache": "{% $states.result.Payload %}"
       },
       "Resource": "arn:aws:states:::lambda:invoke",
       "Type": "Task"
+    },
+    "SupplierConfigCacheFailed": {
+      "Cause": "Supplier configuration cache refresh did not succeed",
+      "Error": "SupplierConfigCacheFailed",
+      "Type": "Fail"
     }
   }
 }
