@@ -49,6 +49,7 @@ describe("transformRecord", () => {
   });
 
   it.each([
+    ["cl1#c1#t1", "cl1", "c1"],
     ["cl1-c1-t1", "cl1", "c1"],
     ["cl1-c1", "cl1", "c1"],
     ["cl1", "cl1", undefined],
