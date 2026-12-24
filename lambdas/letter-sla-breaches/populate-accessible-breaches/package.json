@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@aws-sdk/client-athena": "catalog:aws",
+    "@aws-sdk/client-cloudwatch": "catalog:aws",
     "@date-fns/tz": "catalog:app",
     "@internal/helpers": "workspace:*",
     "@internal/letter-sla-breaches-common": "workspace:*",

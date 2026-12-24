@@ -44,6 +44,7 @@ module "populate_accessible_breaches" {
     LETTER_VARIANTS_TABLE_NAME = aws_glue_catalog_table.supplier_config_cache["letter-variant"].name
     SUPPLIER_TABLE_NAME        = aws_glue_catalog_table.supplier_config_cache["supplier"].name
     ACCESSIBLE_SLA_DAYS        = "7"
+    ALARM_NAME_PREFIX          = "${local.csi}-accessible-breaches-"
     LOG_REFERENCE              = "POP_ACC_BCH"
   }
 }
@@ -61,6 +62,20 @@ data "aws_iam_policy_document" "populate_accessible_breaches_lambda" {
     ]
 
     resources = [module.kms.key_arn]
+  }
+
+  statement {
+    sid       = "DescribeAccessibleAlarms"
+    effect    = "Allow"
+    actions   = ["cloudwatch:DescribeAlarms"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "CreateAccessibleAlarms"
+    effect    = "Allow"
+    actions   = ["cloudwatch:PutMetricAlarm"]
+    resources = ["arn:aws:cloudwatch:${var.region}:${var.aws_account_id}:alarm:${local.csi}-accessible-breaches-*"]
   }
 
   statement {

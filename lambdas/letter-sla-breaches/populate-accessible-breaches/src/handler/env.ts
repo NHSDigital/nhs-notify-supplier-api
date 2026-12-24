@@ -8,6 +8,8 @@ const EnvVarsSchema = z.object({
   LETTER_VARIANTS_TABLE_NAME: z.string(),
   SUPPLIER_TABLE_NAME: z.string(),
   ACCESSIBLE_SLA_DAYS: z.coerce.number().int().positive(),
+  ALARM_NAME_PREFIX: z.string().min(1),
+  AWS_LAMBDA_FUNCTION_NAME: z.string().min(1),
   PINO_LOG_LEVEL: z.string().optional(),
   LOG_REFERENCE: z.string().optional(),
 });

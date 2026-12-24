@@ -1,17 +1,21 @@
 import { AthenaClient } from "@aws-sdk/client-athena";
+import { CloudWatchClient } from "@aws-sdk/client-cloudwatch";
 import { runAthenaQuery } from "@internal/letter-sla-breaches-common";
 import pino from "pino";
 import createHandler from "../handler/populate-accessible-breaches";
 import { type Deps } from "../handler/deps";
+import ensureSupplierAlarms from "../handler/supplier-alarms";
 
 jest.mock("@internal/letter-sla-breaches-common", () => ({
   ...jest.requireActual("@internal/letter-sla-breaches-common"),
   runAthenaQuery: jest.fn(),
 }));
+jest.mock("../handler/supplier-alarms");
 
 function makeDeps(): Deps {
   return {
     athenaClient: new AthenaClient({ region: "eu-west-2" }),
+    cloudWatchClient: new CloudWatchClient({ region: "eu-west-2" }),
     logger: pino({ enabled: false }),
     env: {
       ATHENA_WORKGROUP: "workgroup",
@@ -21,6 +25,8 @@ function makeDeps(): Deps {
       LETTER_VARIANTS_TABLE_NAME: "variants",
       SUPPLIER_TABLE_NAME: "suppliers",
       ACCESSIBLE_SLA_DAYS: 7,
+      ALARM_NAME_PREFIX: "test-accessible-",
+      AWS_LAMBDA_FUNCTION_NAME: "test-function",
     },
   };
 }
@@ -70,6 +76,11 @@ describe("populateAccessibleBreaches", () => {
     expect(runAthenaQuery).toHaveBeenNthCalledWith(2, deps, {
       queryString: "SELECT DISTINCT id AS supplierid FROM suppliers",
     });
+    expect(ensureSupplierAlarms).toHaveBeenCalledWith(deps, [
+      "a",
+      "b",
+      "cleared",
+    ]);
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({ AccessibleBreachTotal: 4 }),
     );
@@ -179,6 +190,23 @@ describe("populateAccessibleBreaches", () => {
     await expect(
       createHandler(deps)({ date: "2026-03-30T07:00:00Z" }),
     ).rejects.toThrow("Invalid accessible breach count");
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("fails without publishing metrics if alarm creation fails", async () => {
+    const deps = makeDeps();
+    const log = jest.spyOn(deps.logger, "info");
+    jest
+      .mocked(runAthenaQuery)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ supplierid: "a" }]);
+    jest
+      .mocked(ensureSupplierAlarms)
+      .mockRejectedValueOnce(new Error("CloudWatch unavailable"));
+
+    await expect(
+      createHandler(deps)({ date: "2026-03-30T07:00:00Z" }),
+    ).rejects.toThrow("CloudWatch unavailable");
     expect(log).not.toHaveBeenCalled();
   });
 });

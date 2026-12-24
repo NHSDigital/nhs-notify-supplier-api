@@ -4,6 +4,7 @@ import { buildEMFObject } from "@internal/helpers";
 import { type Deps } from "./deps";
 import buildAccessibleBreachesQuery from "./accessible-breaches-query";
 import LogRefs from "../log-references";
+import ensureSupplierAlarms from "./supplier-alarms";
 
 export type PopulateAccessibleBreachesEvent = {
   date: string;
@@ -69,6 +70,18 @@ export default function createHandler(deps: Deps) {
       );
       return true;
     });
+
+    await ensureSupplierAlarms(
+      deps,
+      suppliers.map((supplier) => {
+        if (!supplier.supplierid?.trim()) {
+          throw new Error(
+            "Supplier configuration contains a missing supplier ID",
+          );
+        }
+        return supplier.supplierid;
+      }),
+    );
 
     // Calculate and log total for the benefit of the alarm - that way the alarm will clear when the breaches query returns
     // no rows.
