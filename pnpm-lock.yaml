@@ -281,8 +281,8 @@ catalogs:
       specifier: ^6.17.1
       version: 6.17.1
     '@tsconfig/node22':
-      specifier: ^22.0.7
-      version: 22.0.7
+      specifier: ^22.0.8
+      version: 22.0.8
     '@types/aws-lambda':
       specifier: ^8.10.164
       version: 8.10.164
@@ -317,8 +317,8 @@ catalogs:
       specifier: ^10.9.2
       version: 10.9.2
     tsx:
-      specifier: ^4.23.15
-      version: 4.23.15
+      specifier: ^4.23.16
+      version: 4.23.16
     typescript:
       specifier: ^5.9.3
       version: 5.9.3
@@ -412,7 +412,7 @@ importers:
         version: 5.10.0(eslint@9.39.5)
       '@tsconfig/node22':
         specifier: catalog:tools
-        version: 22.0.7
+        version: 22.0.8
       '@types/aws-lambda':
         specifier: catalog:tools
         version: 8.10.164
@@ -553,7 +553,7 @@ importers:
         version: 10.9.2(@types/node@26.6.11)(typescript@5.9.3)
       tsx:
         specifier: catalog:tools
-        version: 4.23.15
+        version: 4.23.16
       typescript:
         specifier: catalog:tools
         version: 5.9.3
@@ -1088,7 +1088,7 @@ importers:
     devDependencies:
       '@tsconfig/node22':
         specifier: catalog:tools
-        version: 22.0.7
+        version: 22.0.8
       '@types/aws-lambda':
         specifier: catalog:tools
         version: 8.10.164
@@ -3294,8 +3294,8 @@ packages:
   '@tsconfig/node16@1.0.4':
     resolution: {integrity: sha512-vxhUy4J8lyeyinH7Azl1pdd43GJhZH/tP2weN8TntQblOY+A0XbT8DJk1/oCPuOOyg/Ja757rG0CgHcWC8OfMA==}
 
-  '@tsconfig/node22@22.0.7':
-    resolution: {integrity: sha512-xnYM5q+HTeLm+jRBIB7Mu61OyOmNpgzPmJuhwPODSyITDPIWVK2TXxn/+O5fJ4n/P0u/gPsgSyPw/Dl3Cz/L4g==}
+  '@tsconfig/node22@22.0.8':
+    resolution: {integrity: sha512-l0JRIZDVOduDmdmT2785f5vjfJFggs3myL09gg+kH3m8TOM90Xk36kIpMEef6ZFYb4RmkeCEP600HuoGtZvHTA==}
 
   '@types/aws-lambda@8.10.164':
     resolution: {integrity: sha512-XOnrazWcOd6yWPnR7DxqCBPPYciDjHq+NN8LPwwqBCJNXLyPJgKo47fZpJ113+oyAn9Zti0Cf6H4k6yPcE3WFg==}
@@ -7118,8 +7118,8 @@ packages:
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
-  tsx@4.23.15:
-    resolution: {integrity: sha512-Yiex1Ovn8z2xPpOWckIiysV1SSyRMY9BkLF++q0yKiDxCqRhosKfMg3janKkiLBwZ5c/YryloKwGZcrEmtwxKw==}
+  tsx@4.23.16:
+    resolution: {integrity: sha512-AdAQF29QXfohymtFo7DAJVTfkiWrfPNVxlfs0vrS9Sly/FZfPBJRG308k51LNHY6lxPCdjIlxKwCGVY2kyqmKA==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -10246,7 +10246,7 @@ snapshots:
 
   '@tsconfig/node16@1.0.4': {}
 
-  '@tsconfig/node22@22.0.7': {}
+  '@tsconfig/node22@22.0.8': {}
 
   '@types/aws-lambda@8.10.164': {}
 
@@ -14800,7 +14800,7 @@ snapshots:
 
   tslib@2.9.1: {}
 
-  tsx@4.23.15:
+  tsx@4.23.16:
     dependencies:
       esbuild: 0.28.2
     optionalDependencies:
