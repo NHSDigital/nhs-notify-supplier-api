@@ -23,7 +23,7 @@ module "amendment_event_transformer" {
   function_code_dir       = "api-handler/dist"
   function_include_common = true
   handler_function_name   = "transformAmendmentEvent"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 512
   timeout                 = 29
   log_level               = var.log_level

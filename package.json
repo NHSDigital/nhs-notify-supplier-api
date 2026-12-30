@@ -12,7 +12,7 @@
     "@redocly/cli": "catalog:tools",
     "@stoplight/spectral-cli": "catalog:tools",
     "@stylistic/eslint-plugin": "catalog:lint",
-    "@tsconfig/node22": "catalog:tools",
+    "@tsconfig/node24": "catalog:tools",
     "@types/aws-lambda": "catalog:tools",
     "@types/jest": "catalog:test",
     "@types/node": "catalog:tools",
@@ -100,7 +100,7 @@
   },
   "private": true,
   "engines": {
-    "node": ">=22.22.0"
+    "node": ">=24.24.0"
   },
   "packageManager": "pnpm@11.5.0+sha512.dbfcc4f81cf48597afd4bc391ffdf12c11f1a9fb83a395bfa6b0a2d9cc2fd8ffebafdb1ccbd529632153f793904c2615b7f09fe1a345473fd1c35845172a8eb1"
 }

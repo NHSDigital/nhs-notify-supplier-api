@@ -24,7 +24,7 @@ module "supplier_mock" {
   function_code_dir       = "supplier-mock/dist"
   function_include_common = true
   handler_function_name   = "supplierMockHandler"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 512
   timeout                 = 29
   log_level               = var.log_level

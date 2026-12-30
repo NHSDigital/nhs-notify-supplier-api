@@ -31,6 +31,7 @@ locals {
   ]
 
   aws_lambda_functions_dir_path = "../../../../lambdas"
+  nodejs_lambda_runtime         = "nodejs24.x"
   root_domain_name              = "${var.environment}.${local.acct.route53_zone_names["supplier-api"]}" # e.g. [main|dev|abxy0].supplier-api.[dev|nonprod|prod].nhsnotify.national.nhs.uk
   root_domain_id                = local.acct.route53_zone_ids["supplier-api"]
   root_domain_nameservers       = local.acct.route53_zone_nameservers["supplier-api"]

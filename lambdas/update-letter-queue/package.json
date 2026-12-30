@@ -12,7 +12,7 @@
     "zod": "catalog:app"
   },
   "devDependencies": {
-    "@tsconfig/node22": "catalog:tools",
+    "@tsconfig/node24": "catalog:tools",
     "@types/aws-lambda": "catalog:tools",
     "@types/jest": "catalog:test",
     "jest": "catalog:test",

@@ -23,7 +23,7 @@ module "letter_updates_transformer" {
   function_code_dir       = "letter-updates-transformer/dist"
   function_include_common = true
   handler_function_name   = "handler"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 1024
   timeout                 = 59
   log_level               = var.log_level

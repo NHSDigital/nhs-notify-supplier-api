@@ -23,7 +23,7 @@ module "mi_updates_transformer" {
   function_code_dir       = "mi-updates-transformer/dist"
   function_include_common = true
   handler_function_name   = "handler"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 512
   timeout                 = 29
   log_level               = var.log_level

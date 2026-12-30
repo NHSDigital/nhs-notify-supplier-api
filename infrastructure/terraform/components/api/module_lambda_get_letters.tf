@@ -23,7 +23,7 @@ module "get_letters" {
   function_code_dir       = "api-handler/dist"
   function_include_common = true
   handler_function_name   = "getLetters"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 1024
   timeout                 = 29
   log_level               = var.log_level

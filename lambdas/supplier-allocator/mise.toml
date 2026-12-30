@@ -5,4 +5,4 @@ disable_backends = ["asdf", "vfox"]
 minimum_release_age = "7d"
 
 [tools]
-node = "22.22.0"
+node = "24.24.0"
