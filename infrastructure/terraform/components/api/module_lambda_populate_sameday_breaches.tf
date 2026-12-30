@@ -24,7 +24,7 @@ module "populate_sameday_breaches" {
   function_code_dir       = "letter-sla-breaches/populate-sameday-breaches/dist"
   function_include_common = true
   handler_function_name   = "populateSamedayBreachesHandler"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 128
   timeout                 = 300
   log_level               = var.log_level

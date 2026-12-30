@@ -24,7 +24,7 @@ module "populate_standard_breaches" {
   function_code_dir       = "letter-sla-breaches/populate-standard-breaches/dist"
   function_include_common = true
   handler_function_name   = "populateStandardBreachesHandler"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 128
   timeout                 = 300
   log_level               = var.log_level

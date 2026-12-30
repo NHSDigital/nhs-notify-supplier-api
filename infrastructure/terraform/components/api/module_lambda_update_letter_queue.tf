@@ -23,7 +23,7 @@ module "update_letter_queue" {
   function_code_dir       = "update-letter-queue/dist"
   function_include_common = true
   handler_function_name   = "handler"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 1024
   timeout                 = 60
   log_level               = var.log_level

@@ -20,7 +20,7 @@ module "authorizer_lambda" {
 
   memory  = 512
   timeout = 20
-  runtime = "nodejs22.x"
+  runtime = local.nodejs_lambda_runtime
 
   function_s3_bucket      = local.acct.s3_buckets["lambda_function_artefacts"]["id"]
   function_code_base_path = local.aws_lambda_functions_dir_path

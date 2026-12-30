@@ -23,7 +23,7 @@ module "supplier_allocator" {
   function_code_dir       = "supplier-allocator/dist"
   function_include_common = true
   handler_function_name   = "supplierAllocatorHandler"
-  runtime                 = "nodejs22.x"
+  runtime                 = local.nodejs_lambda_runtime
   memory                  = 512
   timeout                 = 29
   log_level               = var.log_level
